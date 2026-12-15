@@ -5,12 +5,12 @@
 This project is for protocol research and personal use only. Prefer the official client, do not use your primary account, and do not resell or share access.
 
 <p align="center">
-  <a href="https://github.com/niyouqianma/workbuddy2api-hub/releases"><img src="https://img.shields.io/github/v/release/niyouqianma/workbuddy2api-hub?style=flat-square&color=2496ED" alt="Latest release"></a>
+  <a href="https://github.com/xiongmaoyan12/workbuddy2api-hub/actions/workflows/tests.yml"><img src="https://github.com/xiongmaoyan12/workbuddy2api-hub/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/Python-3.9+-blue.svg?style=flat-square" alt="Python">
-  <img src="https://img.shields.io/badge/API-OpenAI_Compatible-412991?style=flat-square" alt="OpenAI API">
+  <img src="https://img.shields.io/badge/API-OpenAI_%26_Anthropic-412991?style=flat-square" alt="OpenAI & Anthropic API">
   <img src="https://img.shields.io/badge/Dual_Realm-Intl_&_CN-0DBD8B?style=flat-square" alt="Dual Realm">
+  <img src="https://img.shields.io/badge/Console-Flagship_Hub_UI-6366F1?style=flat-square" alt="Flagship Hub UI">
   <img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="License">
-  <img src="https://img.shields.io/badge/Maintenance-Resumed-0DBD8B?style=flat-square" alt="Maintenance resumed">
 </p>
 
 ## 核心特性
@@ -32,6 +32,16 @@ This project is for protocol research and personal use only. Prefer the official
 
 ---
 
+## ✨ 全新旗舰控制台（`hub.html`）亮点
+
+本分支默认在 `/` 与 `/hub` 提供全新重构的 **WorkBuddy Hub 旗舰控制台**（经典原版看板仍完整保留于 `/legacy`、`/dashboard` 与 `/ui`）：
+
+- **今日消耗积分与额度续航**：顶部接入横幅实时展示**今日消耗积分 / 调用次**与**按今日速率预计续航天数**，并内置可持久化的**每日积分预算护栏**（80% 琥珀预警 / 100% 红色超额提示）；国际版 / 国内版出口卡片与账号池均提供**今日消耗**独立统计与排序。
+- **全景遥测与双层趋势图**：支持 `今日 / 本周 / 本月 / 累计全部` 四档零点对齐窗口；升级**三次贝塞尔平滑渐变面积 + 圆角柱状 + 峰值高亮**双层趋势图（支持 `积分 / 调用次 / Token` 三指标切换），下方配齐 **Token 四段构成与缓存省流剖析卡** 与 **24h / 日度活跃热力矩阵**。
+- **智能健康预警与账号深度透视抽屉**：自动巡检低余额、冷却账号、成功率异常与离线渠道并弹出可直达修复的预警条；点击账号即可侧滑查看**今日分模型消耗明细**与**积分包到期时间线**。
+- **请求实时流与全链路 Trace 抽屉**：请求记录页支持 **5 秒实时流**、按账号/模型/结果筛选、彩色 **TTFT 延迟微标**与一键导出 CSV；点击任意请求行展开 **Latency Waterfall 耗时瀑布流**与 Token 构成。
+- **外部渠道聚合与双模型 PK 对比台**：支持**智能粘贴自动识别**、本机端口一键发现、**模型路由模拟器**与**流式双模型 PK 对比（Arena）**，并内置浅色瓷白 / 曜石黑深色模式、5 套主题强调色、环境光微交互、紧凑高密度模式与 `Ctrl+K` 全能命令面板。
+
 ---
 
 ## 一、快速启动
@@ -42,23 +52,22 @@ This project is for protocol research and personal use only. Prefer the official
 - **macOS / Linux**：双击 `start-wb-proxy.command` 或在终端执行 `./start-wb-proxy.sh [端口]`（默认 8788，需要 Python 3.9+）。
 - **局域网共享模式**：运行 `start-wb-proxy-lan.bat`（Windows）或 `./start-wb-proxy-lan.sh`（macOS/Linux），首次启动将自动生成高强度 API Key 并在控制台打印。
 - 启动后访问：
-  - **Web 看板**：`http://127.0.0.1:8788/`（默认访问密码 `admin`，首次登录请在设置中修改）
+  - **旗舰 Web 控制台**：`http://127.0.0.1:8788/`（同时兼容 `/hub`；原版旧面板保留在 `/legacy`；默认访问密码 `admin`，首次登录请在设置中修改）
   - **API 地址**：`http://127.0.0.1:8788/v1`
 
 ### 2. Docker 部署
 
-源码与更新发现默认使用 [niyouqianma/workbuddy2api-hub](https://github.com/niyouqianma/workbuddy2api-hub)；
-容器产物另发布在 `ghcr.io/niyouqianma/workbuddy2api-hub:latest`（`linux/amd64`、`linux/arm64`），无需本地构建。
-源码仓库、GitHub Release 更新包与 GHCR 镜像是不同的发布目标，不应仅凭仓库存在就推定某个镜像标签可拉取。
+本仓库源码位于 [xiongmaoyan12/workbuddy2api-hub](https://github.com/xiongmaoyan12/workbuddy2api-hub)；
+如需直接拉取上游预构建容器镜像，可使用 `ghcr.io/niyouqianma/workbuddy2api-hub:latest`（`linux/amd64`、`linux/arm64`），或在本地执行 `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` 构建包含最新控制台的镜像。
 
 **方式一：一键脚本（推荐）**
 
 ```bash
 # 官方源（直连 GitHub 环境）：
-curl -fsSL https://raw.githubusercontent.com/niyouqianma/workbuddy2api-hub/main/quick-deploy.sh | bash
+curl -fsSL https://raw.githubusercontent.com/xiongmaoyan12/workbuddy2api-hub/main/quick-deploy.sh | bash
 
 # 国内网络 / NAS 加速：
-curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/niyouqianma/workbuddy2api-hub/main/quick-deploy.sh | sudo bash
+curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/xiongmaoyan12/workbuddy2api-hub/main/quick-deploy.sh | sudo bash
 ```
 
 > 公网部署或配合反向代理：在管道前指定 `WB_DEPLOY_MODE=public bash`，并搭配 Nginx / Caddy / Cloudflare Tunnel 配置 TLS。
@@ -273,6 +282,7 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 - **[ardeyouxipianyi/workbuddy2api](https://github.com/ardeyouxipianyi/workbuddy2api)**：国内版早期分发包逆向分析与出站 User-Agent 规范；
 
 ### 工程化与生态基础
+- **[niyouqianma/workbuddy2api-hub](https://github.com/niyouqianma/workbuddy2api-hub)**：本项目上游开源基线与核心网关架构来源；
 - **[aodianjun/workbuddy2api-hub](https://github.com/aodianjun/workbuddy2api-hub)**：OpenWrt 路由器打包配方（`.ipk` / `.apk`）与系统服务支持；
 - **[YTjungle666/workbuddy2api-hub](https://github.com/YTjungle666/workbuddy2api-hub)**：社区维护的 Rust 后端与启动器重写分支，提供无 Python 运行时依赖的单文件静态二进制；
 - **[astral-sh/python-build-standalone](https://github.com/astral-sh/python-build-standalone)**：Windows 便携版免安装精简独立 Python 运行时构建基石；
@@ -289,7 +299,7 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 ## ⭐ Star 趋势
 
 <p align="center">
-  <a href="https://www.star-history.com/#niyouqianma/workbuddy2api-hub&Date">
-    <img src="https://api.star-history.com/svg?repos=niyouqianma/workbuddy2api-hub&type=Date" alt="Star History Chart" width="760">
+  <a href="https://www.star-history.com/#xiongmaoyan12/workbuddy2api-hub&Date">
+    <img src="https://api.star-history.com/svg?repos=xiongmaoyan12/workbuddy2api-hub&type=Date" alt="Star History Chart" width="760">
   </a>
 </p>
