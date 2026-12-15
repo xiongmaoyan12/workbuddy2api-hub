@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网关运维台 · 鸡蛋池 / 用量 / 诊断</title>
+<style>
+  :root{--bg:#0f172a;--panel:#111c33;--line:#1e2b47;--fg:#e6edf7;--dim:#8ba0bf;
+        --ok:#10b981;--bad:#ef4444;--warn:#f59e0b;--accent:#38bdf8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Microsoft YaHei UI",system-ui,sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:14px 20px;background:linear-gradient(15deg,#1d4ed8,#38bdf8)}
+  header h1{font-size:16px;margin:0;font-weight:700}
+  header .sp{flex:1}
+  header a,header button{color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);
+        border-radius:8px;padding:6px 12px;text-decoration:none;font-size:13px;cursor:pointer}
+  main{max-width:1180px;margin:0 auto;padding:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .card h2{font-size:14px;margin:0 0 12px;color:var(--accent);font-weight:700}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{color:var(--dim);font-weight:600}
+  input,select,textarea{background:#0b1526;border:1px solid var(--line);color:var(--fg);
+        border-radius:7px;padding:6px 8px;font-size:13px;width:100%}
+  button{background:#1d4ed8;color:#fff;border:0;border-radius:7px;padding:6px 12px;font-size:13px;cursor:pointer}
+  button.g{background:#0e7490} button.r{background:#b91c1c} button.s{background:#334155}
+  button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px}
+  .pill.ok{background:rgba(16,185,129,.16);color:var(--ok)}
+  .pill.bad{background:rgba(239,68,68,.16);color:var(--bad)}
+  .pill.unk{background:rgba(139,160,191,.16);color:var(--dim)}
+  .muted{color:var(--dim);font-size:12px}
+  #toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#0b1526;
+        border:1px solid var(--line);padding:9px 16px;border-radius:9px;display:none;z-index:99}
+  .login{max-width:380px;margin:80px auto}
+  .hide{display:none!important}
+  progress{width:100%;height:8px}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+
+<div id="loginBox" class="card login">
+  <h2>面板密码</h2>
+  <div class="row"><input id="pwd" type="password" placeholder="输入面板密码" style="flex:1"><button onclick="doLogin()">登录</button></div>
+  <p class="muted">与看板同一套密码；登录后令牌只存在本标签页。</p>
+</div>
+
+<div id="app" class="hide">
+<header>
+  <h1>网关运维台</h1>
+  <span class="muted" id="hdrState"></span>
+  <span class="sp"></span>
+  <a href="/">回看板</a>
+  <button class="s" onclick="logout()">退出</button>
+</header>
+<main>
+
+  <div class="card" id="qoderCard">
+    <h2>Qoder 通道 <span class="muted" style="font-size:12px">sidecar 127.0.0.1:8791</span></h2>
+    <div class="row" style="margin-bottom:8px">
+      <span id="qState" class="muted">读取中…</span>
+      <span class="sp"></span>
+      <button class="s" onclick="loadQoder()">刷新</button>
+    </div>
+    <div id="qModels" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+  </div>
+
+  <div class="card">
+    <h2>鸡蛋免费网关（外部 OpenAI 兼容池）</h2>
+    <p class="muted">模型名命中池里的 models 时，整条请求（含流式）原样转发给该池，不占 WorkBuddy 账号。保存是整表覆盖。</p>
+    <table id="poolTbl">
+      <thead><tr><th style="width:90px">id</th><th style="width:130px">名称</th><th>base_url</th>
+        <th style="width:150px">api_key</th><th>models（逗号分隔）</th><th style="width:60px">启用</th>
+        <th style="width:190px">操作</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row" style="margin-top:12px">
+      <button class="g" onclick="addPool()">+ 新增池</button>
+      <button onclick="savePools()">保存全部</button>
+      <button class="s" onclick="testPools('')">测试全部</button>
+      <span class="muted" id="poolMsg"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>模型可用性</h2>
+    <div class="row">
+      <button onclick="loadHealth()">刷新</button>
+      <button class="g" onclick="testAll()">全部测一下</button>
+      <span class="muted" id="healthMsg"></span>
+    </div>
+    <progress id="hp" class="hide" max="100" value="0"></progress>
+    <table id="healthTbl" style="margin-top:10px">
+      <thead><tr><th>模型</th><th style="width:110px">状态</th><th style="width:90px">耗时</th>
+        <th style="width:150px">检测时间</th><th>错误</th><th style="width:110px">启用</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>本机用量（扫 usage.jsonl）</h2>
+    <div class="row">
+      <select id="days" style="width:120px" onchange="loadUsage()">
+        <option value="1">今天</option><option value="7" selected>近 7 天</option>
+        <option value="30">近 30 天</option><option value="90">近 90 天</option>
+      </select>
+      <button onclick="loadUsage()">刷新</button>
+      <span class="muted" id="usageMsg"></span>
+    </div>
+    <div id="usageOut" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <h2>网络诊断</h2>
+    <div class="row" style="margin-bottom:10px">
+      <input id="dnsHost" placeholder="域名，例如 www.baidu.com" style="flex:2">
+      <button onclick="doDns()">DNS 解析</button>
+      <input id="tcpHost" placeholder="主机" style="flex:1">
+      <input id="tcpPort" placeholder="端口" style="width:90px">
+      <button onclick="doTcp()">TCP 连接</button>
+      <button class="s" onclick="doProxy()">看系统代理</button>
+    </div>
+    <pre id="netOut" class="muted" style="white-space:pre-wrap;margin:0"></pre>
+  </div>
+
+</main>
+</div>
+
+<script>
+const S = { token: sessionStorage.getItem("wb_panel_token") || "" };
+const $ = id => document.getElementById(id);
+function toast(msg, ms) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", ms || 2600);
+}
+async function api(path, opts) {
+  opts = opts || {};
+  const headers = Object.assign({ "X-Panel-Token": S.token }, opts.headers || {});
+  if (opts.body) headers["Content-Type"] = "application/json";
+  const r = await fetch(path, { method: opts.method || "GET", headers,
+                                 body: opts.body ? JSON.stringify(opts.body) : undefined });
+  let data = null;
+  try { data = await r.json(); } catch (e) { data = null; }
+  if (!r.ok) throw new Error((data && (data.error && data.error.message || data.message)) || ("HTTP " + r.status));
+  return data;
+}
+async function doLogin() {
+  try {
+    const r = await api("/panel/login", { method: "POST", body: { password: $("pwd").value } });
+    if (!r || !r.ok) throw new Error(r && r.msg || "密码错误");
+    S.token = r.token; sessionStorage.setItem("wb_panel_token", S.token);
+    showApp();
+  } catch (e) { toast("登录失败：" + e.message); }
+}
+function logout() { sessionStorage.removeItem("wb_panel_token"); location.reload(); }
+function showApp() {
+  $("loginBox").classList.add("hide"); $("app").classList.remove("hide");
+  loadQoder(); loadPools(); loadHealth(); loadUsage();
+}
+
+/* ---------- Qoder 通道 ---------- */
+async function loadQoder() {
+  const st = $("qState"), box = $("qModels");
+  st.textContent = "读取中…";
+  try {
+    const r = await api("/qoder/status");
+    if (!r.ok) { st.textContent = "侧车不可达：" + (r.error || "未知错误"); box.innerHTML = ""; return; }
+    const left = r.expires_in_seconds ? Math.round(r.expires_in_seconds / 3600) + " 小时后到期" : "";
+    st.innerHTML = r.logged_in
+      ? `<span style="color:#16a34a">● 已登录</span> · ${esc(r.name || "")} · ${esc(r.realm || "")} · 剩余 ${left}`
+      : `<span style="color:#dc2626">● 未登录</span> · ${esc(r.note || "需要 POST /admin/pat 导入 PAT")}`;
+    box.innerHTML = (r.models || []).map(m =>
+      `<span style="background:#eef2ff;color:#3730a3;border-radius:999px;padding:3px 10px;font-size:12px">${esc(m)}</span>`
+    ).join("") || "";
+  } catch (e) {
+    st.textContent = "读取失败：" + e.message;
+  }
+}
+
+/* ---------- 鸡蛋池 ---------- */
+let pools = [];
+async function loadPools() {
+  try {
+    const r = await api("/egg/pools");
+    pools = (r.pools || []).map(p => ({ ...p, models: (p.models || []).join(",") }));
+    renderPools();
+    $("hdrState").textContent = "池：" + pools.length;
+  } catch (e) { toast("读取池失败：" + e.message); }
+}
+function renderPools() {
+  const tb = $("poolTbl").querySelector("tbody");
+  tb.innerHTML = "";
+  pools.forEach((p, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      `<td><input value="${esc(p.id)}" oninput="edit(${i},'id',this.value)"></td>
+       <td><input value="${esc(p.name || '')}" oninput="edit(${i},'name',this.value)"></td>
+       <td><input value="${esc(p.base_url || '')}" placeholder="https://host/v1" oninput="edit(${i},'base_url',this.value)"></td>
+       <td><input value="${esc(p.api_key || '')}" oninput="edit(${i},'api_key',this.value)"></td>
+       <td><input value="${esc(p.models || '')}" placeholder="model-a,model-b" oninput="edit(${i},'models',this.value)"></td>
+       <td style="text-align:center"><input type="checkbox" ${p.enabled !== false ? "checked" : ""}
+           onchange="edit(${i},'enabled',this.checked)" style="width:auto"></td>
+       <td><button class="s" onclick="testPools('${esc(p.id)}')">测试</button>
+           <button class="r" onclick="delPool(${i})">删除</button></td>`;
+    tb.appendChild(tr);
+  });
+}
+function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+function edit(i, key, val) { pools[i][key] = val; }
+function addPool() { pools.push({ id: "pool" + (pools.length + 1), name: "", base_url: "", api_key: "", models: "", enabled: true }); renderPools(); }
+function delPool(i) { pools.splice(i, 1); renderPools(); }
+async function savePools() {
+  const payload = { pools: pools.map(p => ({
+    id: p.id, name: p.name, base_url: p.base_url, api_key: p.api_key, enabled: p.enabled !== false,
+    protocol: p.protocol || "openai", note: p.note || "",
+    models: String(p.models || "").split(",").map(s => s.trim()).filter(Boolean)
+  })) };
+  try {
+    const r = await api("/egg/save", { method: "POST", body: payload });
+    pools = (r.pools || []).map(p => ({ ...p, models: (p.models || []).join(",") }));
+    renderPools(); toast("已保存 " + pools.length + " 个池");
+  } catch (e) { toast("保存失败：" + e.message); }
+}
+async function testPools(id) {
+  $("poolMsg").textContent = "测试中…";
+  try {
+    const r = await api("/egg/test", { method: "POST", body: id ? { id } : {} });
+    const rows = r.results || [];
+    $("poolMsg").textContent = rows.map(x => `${x.id}: ${x.ok ? "✅ " + x.count + " 个模型" : "❌ " + x.error}`).join("　|　");
+  } catch (e) { $("poolMsg").textContent = "测试失败：" + e.message; }
+}
+
+/* ---------- 模型可用性 ---------- */
+async function loadHealth() {
+  try {
+    const [h, d] = await Promise.all([api("/models/health"), api("/models/disabled")]);
+    const rows = h.models || h.health || h.data || [];
+    const disabled = new Set(((d && d.models) || []).map(x => String(x).toLowerCase()));
+    const list = Array.isArray(rows) ? rows : Object.keys(rows).map(k => ({ model: k, ...rows[k] }));
+    const tb = $("healthTbl").querySelector("tbody");
+    tb.innerHTML = "";
+    if (!list.length) { tb.innerHTML = '<tr><td colspan="6" class="muted">还没有台账，点「全部测一下」</td></tr>'; return; }
+    list.forEach(r => {
+      const name = r.model || r.id || "?";
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${esc(name)}</td>
+        <td>${r.ok ? '<span class="pill ok">可用</span>' : '<span class="pill bad">失败</span>'}</td>
+        <td>${r.latency_ms != null ? r.latency_ms + " ms" : "—"}</td>
+        <td class="muted">${esc(r.checked_at || "")}</td>
+        <td class="muted">${esc(r.error || "")}</td>
+        <td><input type="checkbox" ${disabled.has(name.toLowerCase()) ? "" : "checked"}
+             onchange="toggleModel('${esc(name)}', this.checked)" style="width:auto"></td>`;
+      tb.appendChild(tr);
+    });
+    $("healthMsg").textContent = list.length + " 条";
+  } catch (e) { $("healthMsg").textContent = "读取失败：" + e.message; }
+}
+async function toggleModel(model, enabled) {
+  try { await api("/models/toggle", { method: "POST", body: { model, enabled } }); toast((enabled ? "已启用 " : "已停用 ") + model); }
+  catch (e) { toast("操作失败：" + e.message); }
+}
+async function testAll() {
+  const hp = $("hp"); hp.classList.remove("hide"); hp.value = 5;
+  $("healthMsg").textContent = "全部测试中（22 个模型，约 30–60 秒）…";
+  try {
+    const r = await api("/models/test", { method: "POST", body: { all: true } });
+    hp.value = 100;
+    const rows = r.results || [];
+    const ok = rows.filter(x => x.ok).length;
+    $("healthMsg").textContent = `完成：${ok}/${rows.length} 可用`;
+    loadHealth();
+  } catch (e) { $("healthMsg").textContent = "测试失败：" + e.message; }
+  setTimeout(() => hp.classList.add("hide"), 1200);
+}
+
+/* ---------- 本机用量 ---------- */
+async function loadUsage() {
+  $("usageMsg").textContent = "统计中…";
+  try {
+    const d = await api("/local/usage?days=" + $("days").value);
+    const t = d.total || {};
+    const lat = d.latency_ms || {};
+    let html = `<div class="row" style="margin-bottom:10px">
+      <span class="pill ok">请求 ${fmt(t.requests)}</span>
+      <span class="pill ok">tokens ${fmt(t.total_tokens)}</span>
+      <span class="pill bad">失败 ${fmt(t.errors)}</span>
+      <span class="pill unk">p50 ${fmt(lat.p50)} ms</span>
+      <span class="pill unk">p90 ${fmt(lat.p90)} ms</span></div>`;
+    html += dictTable("按模型", d.by_model, ["requests", "total_tokens", "errors"]);
+    html += dictTable("按天（请求数）", d.by_day, []);
+    html += dictTable("按账号（请求数）", d.by_account, []);
+    $("usageOut").innerHTML = html;
+    $("usageMsg").textContent = (d.days || "") + " 天 · 数据源 " + (d.path || "");
+  } catch (e) { $("usageMsg").textContent = "统计失败：" + e.message; }
+}
+function dictTable(title, obj, cols) {
+  if (!obj || typeof obj !== "object") return `<p class="muted">${title}：无数据</p>`;
+  const keys = Object.keys(obj);
+  if (!keys.length) return `<p class="muted">${title}：无数据</p>`;
+  let h = `<h3 style="font-size:13px;color:var(--dim);margin:12px 0 6px">${title}</h3><table><thead><tr><th>键</th>`;
+  cols.forEach(c => h += `<th>${c}</th>`);
+  h += "</tr></thead><tbody>";
+  keys.slice(0, 40).forEach(k => {
+    const v = obj[k];
+    h += `<tr><td>${esc(k)}</td>`;
+    cols.forEach(c => h += `<td>${fmt(v && v[c] != null ? v[c] : (typeof v === "number" ? v : null))}</td>`);
+    h += "</tr>";
+  });
+  return h + "</tbody></table>";
+}
+function fmt(n) { return n == null ? "—" : Number(n).toLocaleString("zh-CN"); }
+function tableOf(title, rows, cols) {
+  if (!Array.isArray(rows) || !rows.length) return `<p class="muted">${title}：无数据</p>`;
+  let h = `<h3 style="font-size:13px;color:var(--dim);margin:12px 0 6px">${title}</h3><table><thead><tr>`;
+  cols.forEach(c => h += `<th>${c}</th>`);
+  h += "</tr></thead><tbody>";
+  rows.slice(0, 30).forEach(r => {
+    h += "<tr>";
+    cols.forEach(c => h += `<td>${c.includes("token") ? fmt(r[c]) : esc(r[c] ?? "")}</td>`);
+    h += "</tr>";
+  });
+  return h + "</tbody></table>";
+}
+
+/* ---------- 网络诊断 ---------- */
+async function doDns() {
+  $("netOut").textContent = "解析中…";
+  try { $("netOut").textContent = JSON.stringify(await api("/nettools/dns?host=" + encodeURIComponent($("dnsHost").value)), null, 2); }
+  catch (e) { $("netOut").textContent = "失败：" + e.message; }
+}
+async function doTcp() {
+  $("netOut").textContent = "连接中…";
+  try {
+    $("netOut").textContent = JSON.stringify(
+      await api(`/nettools/tcp?host=${encodeURIComponent($("tcpHost").value)}&port=${encodeURIComponent($("tcpPort").value)}`), null, 2);
+  } catch (e) { $("netOut").textContent = "失败：" + e.message; }
+}
+async function doProxy() {
+  try { $("netOut").textContent = JSON.stringify(await api("/nettools/proxy"), null, 2); }
+  catch (e) { $("netOut").textContent = "失败：" + e.message; }
+}
+
+if (S.token) showApp();
+</script>
+</body>
+</html>
