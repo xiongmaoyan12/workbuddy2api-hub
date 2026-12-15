@@ -1,10 +1,16 @@
-# WorkBuddy2API-Hub — 国际版、国内版多账号网关中枢
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="WorkBuddy2API-Hub Logo" width="84" height="84">
+</p>
 
-本项目仅用于协议学习、研究与个人自用。请优先使用官方客户端，不要使用主账号，不要共享账号，也不要用于商业转售。
-
-This project is for protocol research and personal use only. Prefer the official client, do not use your primary account, and do not resell or share access.
+<h1 align="center">WorkBuddy2API-Hub</h1>
 
 <p align="center">
+  <b>国际版 / 国内版多账号 API 网关中枢 · 旗舰级可视化控制台</b><br>
+  <sub>本项目仅用于协议学习、研究与个人自用。请优先使用官方客户端，不要使用主账号，不要共享账号或用于商业转售。</sub>
+</p>
+
+<p align="center">
+  <a href="https://github.com/xiongmaoyan12/workbuddy2api-hub/stargazers"><img src="https://img.shields.io/github/stars/xiongmaoyan12/workbuddy2api-hub?style=flat-square&color=F59E0B" alt="GitHub Stars"></a>
   <a href="https://github.com/xiongmaoyan12/workbuddy2api-hub/actions/workflows/tests.yml"><img src="https://github.com/xiongmaoyan12/workbuddy2api-hub/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/Python-3.9+-blue.svg?style=flat-square" alt="Python">
   <img src="https://img.shields.io/badge/API-OpenAI_%26_Anthropic-412991?style=flat-square" alt="OpenAI & Anthropic API">
@@ -41,6 +47,16 @@ This project is for protocol research and personal use only. Prefer the official
 - **智能健康预警与账号深度透视抽屉**：自动巡检低余额、冷却账号、成功率异常与离线渠道并弹出可直达修复的预警条；点击账号即可侧滑查看**今日分模型消耗明细**与**积分包到期时间线**。
 - **请求实时流与全链路 Trace 抽屉**：请求记录页支持 **5 秒实时流**、按账号/模型/结果筛选、彩色 **TTFT 延迟微标**与一键导出 CSV；点击任意请求行展开 **Latency Waterfall 耗时瀑布流**与 Token 构成。
 - **外部渠道聚合与双模型 PK 对比台**：支持**智能粘贴自动识别**、本机端口一键发现、**模型路由模拟器**与**流式双模型 PK 对比（Arena）**，并内置浅色瓷白 / 曜石黑深色模式、5 套主题强调色、环境光微交互、紧凑高密度模式与 `Ctrl+K` 全能命令面板。
+
+### 📸 旗舰控制台实景预览（合成数据演示）
+
+| 总览：今日消耗 · 续航预测 · 出口额度分布 | 遥测：双层曲线趋势 · Token 剖析 · 24h 热力矩阵 |
+| :---: | :---: |
+| ![总览预览](docs/assets/preview-overview-dark.png) | ![遥测预览](docs/assets/preview-telemetry-dark.png) |
+
+| 账号深度透视抽屉（分模型消耗与到期明细） | 请求记录 Pro（5s 实时流 · TTFT 彩色微标） |
+| :---: | :---: |
+| ![账号透视抽屉](docs/assets/preview-account-drawer.png) | ![请求记录 Pro](docs/assets/preview-requests-pro.png) |
 
 ---
 
@@ -248,6 +264,10 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 ## 七、版本更新记录 (Changelog)
 
 本版更新与完整历史版本请查阅 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**。
+
+<details>
+<summary><b>点击展开 v2.1.2 详细更新记录</b></summary>
+
 ### v2.1.2
 
 - **请求列表支持失败详情与筛选**（#883）：最近请求现在可按账号、模型、API Key 和结果筛选；失败状态可直接展开完整错误，不再只能看到截断的一行。筛选与分页在后端完成，跨区域扫描有上限，不会为了筛一页把全部日志读进内存。
@@ -262,6 +282,8 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 - **账号页移动端卡片分层**：第一行「勾选 + 昵称 + 版本 / 账户类型徽章」，第二行「号池 + 任务开关 + 备注 + 分组」chip 流；状态徽章与到期信息各归其行，长昵称按字符折行不超屏。启用 / 停用 / 删除三个按钮在手机上排成一行（各占 1/3），删除紧跟停用。批量操作组改成两列网格（6 个按钮 3 行 2 列），按钮文字不再被压成竖排。号池组（下拉 + 计数 + 两个「移入」）排成一行。 / **Mobile account card layering**: the first row is "checkbox + nickname + version / account-type badges" and the second row is a chip flow of "pool + task switch + note + group"; the state badge and expiry each get their own line, and long nicknames wrap by character instead of overflowing. Enable / Disable / Delete sit on one row on phones (one third each) with Delete right after Disable. The bulk-action group becomes a two-column grid (six buttons over three rows), so button labels are no longer squeezed into vertical text. The pool group (dropdown + counter + two "move" buttons) sits on a single row.
 - **启用 / 停用 / 删除 / 导出统一作用域**：四个「xx 已选」独立按钮移除，能力并进「启用 / 停用 / 删除 / 导出」——有勾选时以勾选为准，没有勾选时以当前筛选结果为准；勾选时按钮上标出数量（如「启用 (2)」），确认框写明本次范围。表头全选框改为作用于当前筛选结果（跨页），三态也按筛选结果回填。 / **One scope for enable / disable / delete / export**: the four "xx selected" buttons are gone and their behaviour folded into Enable / Disable / Delete / Export - checked accounts when anything is selected, otherwise the current filter result; the buttons show the count when a selection exists (e.g. "Enable (2)") and the confirmation dialog names the scope. The header select-all now applies to the whole filter result (across pages) and its tri-state is filled from that same set.
 - **表头文案缩短**：「今日活动」→「活动」、「总 token」→「Token」（全称保留在 `title` 里），省出的宽度给账号列。 / **Shorter header labels**: "Today's activity" -> "Activity" and "Total tokens" -> "Token" (the full wording stays in `title`), freeing width for the account column.
+
+</details>
 
 ---
 
@@ -295,11 +317,3 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 ## 九、免责声明 (Disclaimer)
 
 本项目仅用于协议学习与个人开发测试，不提供任何商业服务或可用性担保。因使用非官方客户端产生的账号风控、限制或封禁由使用者自行承担，请优先使用官方客户端。
-
-## ⭐ Star 趋势
-
-<p align="center">
-  <a href="https://www.star-history.com/#xiongmaoyan12/workbuddy2api-hub&Date">
-    <img src="https://api.star-history.com/svg?repos=xiongmaoyan12/workbuddy2api-hub&type=Date" alt="Star History Chart" width="760">
-  </a>
-</p>
