@@ -1659,7 +1659,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
                 <h3>网关 API Key 管理</h3>
                 <div class="hint">可分配独立 Key 并绑定出口，点「复制」直接拷贝完整明文 Key</div>
               </div>
-              <div style="display:flex;gap:8px">
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer" title="开启后调用 /v1 接口时客户端密钥可随便填，仅建议本机自用"><input type="checkbox" class="toggle" id="swAuthDisabled"> 免 Key 直连（任意密钥放行）</label>
                 <button type="button" class="btn sm" id="btnNewKey">+ 新增 Key</button>
                 <button type="button" class="btn primary sm" id="btnSaveKeys">保存 Key 变更</button>
               </div>
@@ -4999,6 +5000,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       el.checked = !!s[el.dataset.setting];
     });
     if($('swDenseUi')) $('swDenseUi').checked = document.body.classList.contains('dense');
+    if($('swAuthDisabled')) $('swAuthDisabled').checked = !!s.auth_disabled;
     renderAliases();
     const list = $('keysList');
     if(!STATE.keyRows.length){
@@ -6823,6 +6825,18 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         api_keys: payload, deleted_api_key_ids: STATE.deletedKeyIds.slice()
       }, 'API Key 已保存');
     };
+    if($('swAuthDisabled')) $('swAuthDisabled').addEventListener('change', async e => {
+      const el = e.target;
+      const next = !!el.checked;
+      try {
+        const res = await apiPost('/settings/save', {auth_disabled: next});
+        if(STATE.settings) STATE.settings.auth_disabled = !!res.auth_disabled;
+        toast(next ? '已开启免 Key 直连，客户端密钥随便填即可' : '已恢复严格 API Key 校验', 'ok');
+      } catch(err){
+        el.checked = !next;
+        toast('切换失败：' + err.message, 'bad');
+      }
+    });
     $('coreSettingsGrid').addEventListener('change', e => {
       if(e.target.id === 'swDenseUi'){
         applyDensity(e.target.checked);
