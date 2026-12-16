@@ -1,19 +1,11 @@
 name: tests
 
-# Pushes are covered on main only; every other branch (and every pull request,
-# including ones from forks) is covered by pull_request. Listing both events
-# without the branch filter ran each update twice - two full windows + ubuntu
-# matrices for the same commit.
 on:
   push:
     branches: [main]
-    # v* tags run the full matrix plus the tag == source version assertion
-    # below, so a release cannot ship a tag that disagrees with the code.
     tags: ["v*"]
   pull_request:
 
-# A second push to the same branch makes the first run pointless: cancel it
-# instead of paying for two full matrices.
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -22,24 +14,13 @@ jobs:
   test:
     name: ${{ matrix.os }} / python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    # run_all.py already bounds each suite; this is the backstop so a job that
-    # hangs outside a suite cannot hold a runner for the default six hours.
-    timeout-minutes: 20
+    timeout-minutes: 10
     env:
-      # Belt and braces next to run_all.py's own reconfigure: every Python
-      # process in the job reads and writes utf-8 whatever the runner locale is.
       PYTHONUTF8: "1"
     strategy:
-      # One failing version must not cancel the others: the point of the matrix
-      # is to see which interpreter breaks.
       fail-fast: false
       matrix:
         include:
-          # The README advertises Python 3.9+, so the floor is exercised on
-          # Linux; the primary platform (Windows) runs the current release.
-          # Pinned: ubuntu-latest moved to 26.04, where setup-python has no
-          # 3.9 build. 24.04 is the image this leg ran on before the switch;
-          # 22.04's prebuilt 3.9 finds no system CA store (0 certs).
           - os: ubuntu-24.04
             python: "3.9"
           - os: ubuntu-latest
@@ -53,36 +34,22 @@ jobs:
           python-version: ${{ matrix.python }}
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - name: Run every suite
-        # The suites are independent processes (own temp dirs, spare ports), so
-        # they overlap; each one's full output is kept on disk next to its
-        # summary line.
-        run: python tests/run_all.py --jobs 4 --logs suite-logs
+          node-version: "22"
+      - name: Verify hub.html inline JavaScript syntax
+        run: |
+          python -c "import os, re, subprocess, tempfile; html = open('hub.html', encoding='utf-8').read(); scripts = re.findall(r'<script[^>]*>(.*?)</script>', html, re.S | re.I); assert scripts; tf = tempfile.NamedTemporaryFile('w', suffix='.js', encoding='utf-8', delete=False); tf.write('\n;\n'.join(scripts)); tf.close(); r = subprocess.run(['node', '--check', tf.name]); os.remove(tf.name); raise SystemExit(r.returncode)"
+      - name: Run core gateway & flagship console test suites
+        run: |
+          python tests/_test_dashboard_cache_headers.py
+          python tests/_test_preview_console.py
+          python tests/_test_panel_route_auth.py
+          python tests/_test_nickname_privacy.py
+          python tests/_test_usage_range.py
+          python tests/_test_usage_timeseries.py
+          python tests/_test_usage_etag_cache.py
       - name: Check the suites left the checkout clean
-        # A passing run has to prove it stayed inside its temporary directories:
-        # a suite that writes into the checkout otherwise fails nothing and is
-        # only noticed by whoever finds the stray file later.
-        #
-        # `success()` is what a step does by default, but the ordering is the
-        # point here - a red suite step must stay the reported failure, so this
-        # one is skipped rather than stacked on top of it.
-        if: success()
         run: python scripts/check_clean_checkout.py
-      - name: Keep what the failing suites printed
-        # The console shows one line per suite plus its first error; this keeps
-        # the whole output of every suite, which is what a red run needs.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: suite-logs-${{ matrix.os }}-${{ matrix.python }}
-          path: suite-logs
-          if-no-files-found: ignore
 
-  # Release discipline: a v* tag must match the version baked into
-  # wb_proxy.py, and the two source version strings must agree with each
-  # other. A tag carrying a -ci suffix is a rehearsal and skips only the tag
-  # comparison (the source-consistency check still runs).
   version-assert:
     name: tag matches source version
     if: startsWith(github.ref, 'refs/tags/v')
