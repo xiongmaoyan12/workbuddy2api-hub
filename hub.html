@@ -1895,18 +1895,30 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
 
       <div class="ps-sec">
         <div class="ps-sec-hd">
-          <h4>多密钥轮换池（服务端脱敏保管，留空即保留原密钥）</h4>
+          <h4>API Key</h4>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <select class="select" id="pvKeyStrat" title="多密钥调度策略">
-              <option value="primary">主密钥优先</option>
-              <option value="round_robin">轮询分摊</option>
-              <option value="least_busy">低并发优先</option>
-            </select>
-            <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer" title="仅在首字节写出前对 401/402/429 自动切换备用密钥"><input type="checkbox" id="pvFailover"> 自动故障切 Key</label>
-            <button type="button" class="btn sm primary" id="btnAddProvKey">+ 添加另一个密钥</button>
+            <span class="muted mono" id="pvMainKeyHint" style="font-size:11.5px">留空表示匿名/免 Key</span>
+            <button type="button" class="btn sm" id="btnToggleMultiKey">多密钥轮换（可选）</button>
           </div>
         </div>
-        <div class="key-pool-list" id="pvKeysList"></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="password" class="input mono" id="pvMainKey" placeholder="粘贴 API Key（sk-...）；已配置时留空自动保留原密钥" style="flex:1">
+          <button type="button" class="btn sm" id="btnTogglePvKeyVis" title="显示或隐藏输入的密钥">显示</button>
+        </div>
+        <div id="pvMultiKeyWrap" hidden style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <select class="select" id="pvKeyStrat" title="多密钥调度策略">
+                <option value="primary">主密钥优先</option>
+                <option value="round_robin">轮询分摊</option>
+                <option value="least_busy">低并发优先</option>
+              </select>
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer" title="仅在首字节写出前对 401/402/429 自动切换备用密钥"><input type="checkbox" id="pvFailover"> 自动故障切 Key</label>
+            </div>
+            <button type="button" class="btn sm primary" id="btnAddProvKey">+ 添加备用密钥</button>
+          </div>
+          <div class="key-pool-list" id="pvKeysList"></div>
+        </div>
       </div>
 
       <div class="ps-sec">
@@ -4548,6 +4560,25 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         : [];
     }
     renderProvKeysDraft();
+    const firstK = PROV_DRAFT_KEYS[0] || null;
+    if($('pvMainKey')){
+      $('pvMainKey').value = '';
+      $('pvMainKey').type = 'password';
+      $('pvMainKey').placeholder = (firstK && firstK.has_api_key)
+        ? ('已配置 ' + (firstK.masked_api_key || '••••') + '，留空自动保留原密钥；输入新值则替换')
+        : '粘贴 API Key（sk-...），本地 Ollama 等无鉴权服务可留空';
+    }
+    if($('btnTogglePvKeyVis')) $('btnTogglePvKeyVis').textContent = '显示';
+    if($('pvMainKeyHint')){
+      $('pvMainKeyHint').textContent = (firstK && firstK.has_api_key)
+        ? ('已配置 ' + (firstK.masked_api_key || '••••') + (PROV_DRAFT_KEYS.length > 1 ? (' · 共 ' + PROV_DRAFT_KEYS.length + ' 把') : ''))
+        : '未配置密钥（匿名/免 Key）';
+    }
+    if($('pvMultiKeyWrap')){
+      const showMulti = PROV_DRAFT_KEYS.length > 1;
+      $('pvMultiKeyWrap').hidden = !showMulti;
+      if($('btnToggleMultiKey')) $('btnToggleMultiKey').textContent = showMulti ? '收起多密钥' : '多密钥轮换（可选）';
+    }
     renderProvProbeChips(p.model_probes || {});
     if($('pvRiskConfirmBox')) $('pvRiskConfirmBox').hidden = true;
     PENDING_RISK_SAVE = null;
@@ -6217,11 +6248,32 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const btn = e.target.closest('[data-open-journey]');
       if(btn) openJourneyById(btn.dataset.openJourney);
     });
+    if($('btnToggleMultiKey')) $('btnToggleMultiKey').onclick = () => {
+      const w = $('pvMultiKeyWrap');
+      if(!w) return;
+      w.hidden = !w.hidden;
+      $('btnToggleMultiKey').textContent = w.hidden ? '多密钥轮换（可选）' : '收起多密钥';
+    };
+    if($('btnTogglePvKeyVis')) $('btnTogglePvKeyVis').onclick = () => {
+      const inp = $('pvMainKey');
+      if(!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      $('btnTogglePvKeyVis').textContent = show ? '隐藏' : '显示';
+    };
     $('btnSaveProv').onclick = async () => {
       const id = $('pvId').value.trim();
       const base_url = $('pvBase').value.trim().replace(/\/+$/, '');
       if(!id || !base_url){ toast('请填写渠道标识 ID 和 Base URL', 'warn'); return; }
       const models = $('pvModels').value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+      const mainKeyInput = ($('pvMainKey') ? $('pvMainKey').value : '').trim();
+      if(mainKeyInput){
+        if(!PROV_DRAFT_KEYS.length){
+          PROV_DRAFT_KEYS.push({id: 'k_1', api_key: mainKeyInput, has_api_key: false, masked_api_key: '', note: '主密钥', enabled: true, concurrency_limit: 0, budget_soft: 0, runtime: {}});
+        } else {
+          PROV_DRAFT_KEYS[0].api_key = mainKeyInput;
+        }
+      }
       const keysPayload = PROV_DRAFT_KEYS
         .filter(k => k.has_api_key || (k.api_key || '').trim())
         .map(k => ({
