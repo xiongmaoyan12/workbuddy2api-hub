@@ -636,6 +636,19 @@ body.side-mini .side-link{height:36px}
 @media (max-width:640px){
   .sb-grid{grid-template-columns:1fr}
 }
+/* Codex 6.3a Lead Plan: Key Responsibility Ledger, Blind Arena, Route Contract Lab */
+.key-meta-line{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--dim)}
+.arena-opts{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}
+.arena-vote-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:8px 11px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-size:12px;
+}
+.contract-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.contract-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.contract-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:7px 10px;border-radius:9px;background:var(--panel);border:1px solid var(--line);font-size:11.5px;
+}
 .sortable{cursor:pointer;user-select:none}
 .sortable:hover{color:var(--accent)}
 .log-line{padding:2px 0;border-bottom:1px dashed color-mix(in srgb,var(--line) 55%,transparent);word-break:break-word}
@@ -1207,6 +1220,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
                   <div class="seg" id="topRankSeg">
                     <button type="button" data-rank="model" class="active">按模型</button>
                     <button type="button" data-rank="account">按账号</button>
+                    <button type="button" data-rank="key">按 Key</button>
                   </div>
                 </div>
                 <div class="top-models" id="topModelsList"><span class="muted" style="font-size:12px">暂无排行数据</span></div>
@@ -1451,13 +1465,23 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           <div class="route-sim-row">
             <span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:720;white-space:nowrap">
               <svg class="ic" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 8.5L15.5 15.5"/><path d="M18 6h-5a3 3 0 0 0-3 3v1"/></svg>
-              模型路由透视
+              路由契约实验室
             </span>
-            <input class="input mono" id="routeSimInput" placeholder="输入客户端模型名（如 ds/deepseek-chat、Auto、claude-sonnet-4-5）实时查看转发去向…" style="flex:1;min-width:240px">
+            <select class="select" id="rcKeySel" style="max-width:170px" title="选择模拟调用的 API Key"><option value="">默认免 Key / 不限</option></select>
+            <input class="input mono" id="routeSimInput" placeholder="输入客户端模型名（如 ds/deepseek-chat、Auto、claude-sonnet-4-5）实时预演…" style="flex:1;min-width:200px">
+            <select class="select" id="rcCapReq" style="max-width:130px" title="必需能力约束">
+              <option value="">无能力约束</option>
+              <option value="reasoning">需深度推理</option>
+              <option value="tools">需工具调用</option>
+              <option value="vision">需视觉理解</option>
+            </select>
+            <button type="button" class="btn sm" id="btnSaveContract" title="将当前组合保存为常驻路由契约">存为契约</button>
+            <button type="button" class="btn sm" id="btnRunAllContracts" title="一键巡检全部已保存路由契约">全量巡检</button>
             <button type="button" class="btn sm primary" id="btnRouteSimPlay">在对话台实测</button>
           </div>
           <div class="pg-starters" id="routeSimQuick"></div>
-          <div class="route-sim-out" id="routeSimOut">输入模型名即可实时透视网关命中规则、目标地址与扣费账号池（纯本地演算，不消耗额度）。</div>
+          <div class="route-sim-out" id="routeSimOut">输入模型名即可实时透视 Key 权限、别名解析、能力约束、目标出口与健康度（纯本地无副作用演算）。</div>
+          <div class="contract-list" id="rcContractsList" hidden></div>
         </div>
 
         <div class="prov-grid" id="provGrid">
@@ -1794,10 +1818,22 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         <select class="select mono" id="pgModel" style="flex:1;min-width:200px"></select>
         <input class="input mono" id="pgCustomModel" placeholder="或手填模型名（如 ds/deepseek-chat）" style="flex:1;min-width:190px">
       </div>
-      <div id="pgArenaBar" hidden style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center">
-        <select class="select mono" id="pgModelA"></select>
-        <span class="badge accent">VS</span>
-        <select class="select mono" id="pgModelB"></select>
+      <div id="pgArenaBar" hidden style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center">
+          <select class="select mono" id="pgModelA"></select>
+          <span class="badge accent">VS</span>
+          <select class="select mono" id="pgModelB"></select>
+        </div>
+        <div class="arena-opts">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="chkArenaBlind"> <b>盲测模式</b>（随机隐藏模型名，投票后揭榜）</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="chkArenaJson"> 自动 JSON 校验</label>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span class="muted num" id="arenaScoreSummary">已评 0 轮</span>
+            <button type="button" class="btn sm" id="btnExportArena" title="导出 Arena 盲测与评测记录 JSON">导出战绩</button>
+          </div>
+        </div>
       </div>
       <div class="pg-chat" id="pgChat">
         <div class="muted" style="text-align:center;margin:auto;font-size:12.5px">选好模型，发一句话即可实时流式测通，支持多轮上下文、深度思考折叠、随时打断与一键复制回复。</div>
@@ -1814,11 +1850,21 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           <div class="pg-col-ft"><span class="mono" id="pgArenaMetaB">—</span><button type="button" class="pg-copy" id="btnCopyArenaB" hidden>复制</button></div>
         </div>
       </div>
+      <div class="arena-vote-bar" id="arenaVoteBar" hidden>
+        <span id="arenaVotePrompt"><b>盲测评分</b>：请选择回答质量更好的一方（投票后揭晓真实模型与延迟）</span>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button type="button" class="btn sm ok" data-arena-vote="A">A 胜</button>
+          <button type="button" class="btn sm ok" data-arena-vote="B">B 胜</button>
+          <button type="button" class="btn sm" data-arena-vote="tie">平局</button>
+          <button type="button" class="btn sm danger" data-arena-vote="bad">均不合格</button>
+        </div>
+      </div>
       <div class="pg-starters" id="pgStarters">
         <span class="muted" style="font-size:11px">快捷测试：</span>
         <button type="button" class="pg-chip" data-pg-prompt="你好，请用一句话回复当前模型连通正常。">测连通</button>
         <button type="button" class="pg-chip" data-pg-prompt="用 15 行以内的 Python 写一个快速排序函数，并附简短注释。">写 Python 快排</button>
         <button type="button" class="pg-chip" data-pg-prompt="用三句话通俗解释什么是反向代理网关。">三句话科普</button>
+        <button type="button" class="pg-chip" data-pg-prompt="严格仅输出合法 JSON（不要 Markdown 代码块），字段包含 service、status、latency_ms_estimate（数字）、summary（中文一句话）：评估本地多账号 API 网关的高可用要点。" data-pg-json="1">JSON 结构化评测</button>
       </div>
       <div style="display:flex;gap:8px">
         <input class="input" id="pgInput" placeholder="输入测试内容，回车发送…" style="flex:1">
@@ -1913,6 +1959,46 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       <button type="button" class="btn sm" id="btnAdRefreshCred">刷新积分</button>
       <button type="button" class="btn sm" id="btnAdTest">测活</button>
       <button type="button" class="btn sm primary" id="btnAdEdit">编辑账号配置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 抽屉：API Key 责任账本（授权范围 + 今日/累计归因 + 独立软预算） -->
+<div class="drawer-mask" id="keyDrawer" hidden>
+  <div class="drawer" role="dialog" aria-modal="true" aria-label="Key 责任账本">
+    <div class="drawer-hd">
+      <div style="min-width:0">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+          <span id="kdRealmBadge"></span>
+          <span id="kdStatusBadge"></span>
+          <span class="mono muted" id="kdKeyId" style="font-size:11px">—</span>
+        </div>
+        <div style="font-size:16px;font-weight:750;word-break:break-word" id="kdName">—</div>
+      </div>
+      <button type="button" class="btn sm" id="btnCloseKeyDrawer">×</button>
+    </div>
+    <div class="drawer-bd">
+      <div class="trace-card">
+        <div class="trace-card-hd"><span>今日消耗归因与独立软预算</span><button type="button" class="budget-btn" id="btnKdSetBudget">设 Key 预算</button></div>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div class="num" style="font-size:22px;font-weight:800" id="kdTodayCred">—</div>
+          <div class="num muted" style="font-size:12px" id="kdTodayReq">今日 0 次 · 累计 —</div>
+        </div>
+        <div class="meter" style="margin:6px 0 2px" id="kdBudgetTrack" hidden><span id="kdBudgetBar" style="width:0%"></span></div>
+        <div class="muted" style="font-size:11px" id="kdCoverageNote">—</div>
+      </div>
+      <div class="trace-card">
+        <div class="trace-card-hd"><span>授权边界与配额护栏</span><span class="muted" id="kdSource">—</span></div>
+        <div class="trace-kv" id="kdAuthGrid"></div>
+      </div>
+      <div class="trace-card">
+        <div class="trace-card-hd"><span>Token 构成（今日窗口）</span><span class="mono num" id="kdTotalTok">—</span></div>
+        <div class="trace-kv" id="kdTokGrid"></div>
+      </div>
+    </div>
+    <div class="drawer-ft">
+      <button type="button" class="btn sm" id="btnKdFilterReqs">查看该 Key 请求记录 →</button>
+      <button type="button" class="btn sm primary" id="btnKdGoSettings">去设置编辑权限</button>
     </div>
   </div>
 </div>
@@ -2063,6 +2149,9 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
 
   const BUDGET_STORE = 'wb_hub_daily_budget';
   const TOPO_STORE = 'wb_hub_topo_collapsed';
+  const KEY_BUDGET_STORE = 'wb_hub_key_budgets';
+  const CONTRACT_STORE = 'wb_hub_route_contracts';
+  const ARENA_HIST_STORE = 'wb_hub_arena_history';
   const STATE = {
     tab: 'overview',
     viewRealm: 'all',
@@ -2072,6 +2161,12 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     topRankBy: 'model',
     todayAnalytics: null,
     dailyBudget: 0,
+    keyBudgets: {},
+    activeKeyId: '',
+    contracts: [],
+    arenaBlindMap: null,
+    arenaLastRun: null,
+    arenaHistory: [],
     topoCollapsed: false,
     docBusy: false,
     reqLive: false,
@@ -2458,9 +2553,13 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   }
 
   async function loadProviders(){
-    const [ep, qd] = await Promise.allSettled([apiGet('/egg/pools'), apiGet('/qoder/status')]);
+    const reqs = [apiGet('/egg/pools'), apiGet('/qoder/status')];
+    const needCat = !STATE.models || !STATE.models.length;
+    if(needCat) reqs.push(apiGet('/v1/models?realm=all'));
+    const [ep, qd, cat] = await Promise.allSettled(reqs);
     STATE.providers = (ep.status === 'fulfilled' && Array.isArray(ep.value.pools)) ? ep.value.pools : [];
     STATE.qoderStatus = qd.status === 'fulfilled' ? qd.value : null;
+    if(needCat && cat && cat.status === 'fulfilled' && Array.isArray(cat.value.data)) STATE.models = cat.value.data;
     renderProviders();
   }
 
@@ -2732,11 +2831,28 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
 
   function renderTopModels(){
     const el = $('topModelsList');
-    const byAcctMode = STATE.topRankBy === 'account';
+    const mode = STATE.topRankBy || 'model';
     const rngLabel = RANGE_NAME[STATE.ovRange || 'today'] || '今日';
-    if($('topRankTitle')) $('topRankTitle').textContent = rngLabel + (byAcctMode ? '账号消耗 Top 5' : '模型消耗 Top 5');
+    if($('topRankTitle')){
+      $('topRankTitle').textContent = mode === 'key'
+        ? '今日 Key 消耗 Top 5'
+        : (rngLabel + (mode === 'account' ? '账号消耗 Top 5' : '模型消耗 Top 5'));
+    }
     let entries = [];
-    if(byAcctMode){
+    if(mode === 'key'){
+      const keys = (STATE.todayAnalytics && STATE.todayAnalytics.keys) || [];
+      entries = keys.map(k => {
+        const w = k.window || {};
+        return {
+          name: k.name || k.key || '匿名 / 免 Key',
+          full: k.key || k.name || '',
+          keyId: k.key || '',
+          req: Number(w.requests || 0),
+          cred: Number(w.credit || 0),
+          isMono: false,
+        };
+      });
+    } else if(mode === 'account'){
       const byMA = (STATE.usage && STATE.usage.by_model_acct) || {};
       const map = {};
       Object.values(byMA).forEach(realmsObj => {
@@ -2751,7 +2867,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       });
       entries = Object.values(map).map(x => {
         const info = resolveAcct(x.uid);
-        return {name: info.name, full: info.uid, req: x.req, cred: x.cred, isMono: !info.hasNick};
+        return {name: info.name, full: info.uid, acctUid: info.uid, req: x.req, cred: x.cred, isMono: !info.hasNick};
       });
     } else {
       const byModel = (STATE.usage && STATE.usage.by_model) || {};
@@ -2763,7 +2879,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     entries.sort((a, b) => (sumCred > 0 ? (b.cred - a.cred) : 0) || (b.req - a.req));
     entries = entries.slice(0, 5);
     if(!entries.length){
-      el.innerHTML = '<span class="muted" style="font-size:12px">当前统计周期暂无消耗排行</span>';
+      el.innerHTML = '<span class="muted" style="font-size:12px">' + (mode === 'key' ? '今日暂无 Key 归因消耗记录' : '当前统计周期暂无消耗排行') + '</span>';
       return;
     }
     const maxMetric = sumCred > 0 ? Math.max(0.0001, entries[0].cred) : Math.max(1, entries[0].req);
@@ -2774,8 +2890,10 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const credHtml = x.cred > 0
         ? ('<b>' + fmtCred(x.cred) + '</b> 积分' + share + ' · ' + fmt(x.req) + ' 次')
         : ('<span style="color:var(--ok)">免费</span> · <b>' + fmt(x.req) + '</b> 次');
-      return '<div class="tm-row">' +
-        '<div class="tm-meta"><span class="tm-name" style="' + (x.isMono ? '' : 'font-family:var(--sans)') + '" title="' + esc(x.full) + '">' + esc(x.name) + '</span>' +
+      const clickAttr = x.keyId ? (' data-open-key="' + esc(x.keyId) + '" style="cursor:pointer" title="点击打开该 Key 责任账本"')
+        : (x.acctUid ? (' data-open-acct="' + esc(x.acctUid) + '" style="cursor:pointer" title="点击打开该账号深度透视"') : '');
+      return '<div class="tm-row"' + clickAttr + '>' +
+        '<div class="tm-meta"><span class="tm-name" style="' + (x.isMono ? '' : 'font-family:var(--sans)') + '" title="' + esc(x.full) + '">' + esc(x.name) + (x.keyId ? ' <span class="muted" style="font-size:10px">›</span>' : '') + '</span>' +
         '<span class="num muted" style="white-space:nowrap">' + credHtml + '</span></div>' +
         '<div class="tm-bar"><span style="width:' + pct + '%"></span></div>' +
       '</div>';
@@ -3355,6 +3473,96 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     }
   }
 
+  function closeKeyDrawer(){
+    if($('keyDrawer')) $('keyDrawer').hidden = true;
+    STATE.activeKeyId = '';
+  }
+
+  function keyStatById(keyId){
+    const list = (STATE.todayAnalytics && STATE.todayAnalytics.keys) || [];
+    return list.find(x => String(x.key || '') === String(keyId || '')) || null;
+  }
+
+  function openKeyDrawer(keyId){
+    const id = String(keyId || '');
+    STATE.activeKeyId = id;
+    const cfg = (STATE.keyRows || []).find(k => String(k.id || '') === id) || null;
+    const st = keyStatById(id);
+    const w = (st && st.window) || null;
+    const all = (st && st.all_time) || null;
+    const name = (cfg && cfg.name) || (st && st.name) || id || '匿名 / 免 Key';
+    const realm = (cfg && cfg.realm) || '';
+    $('kdRealmBadge').innerHTML = realm ? realmBadge(realm) : '<span class="badge">跟随默认出口</span>';
+    $('kdStatusBadge').innerHTML = cfg
+      ? (cfg.enabled === false ? '<span class="badge">已停用</span>' : '<span class="badge ok">已启用</span>')
+      : '<span class="badge warn">历史 / 未在配置中</span>';
+    $('kdKeyId').textContent = (cfg && cfg.masked) || (id ? id.slice(0, 12) : 'anonymous');
+    $('kdName').textContent = name;
+
+    const tdCred = w && w.credit != null ? Number(w.credit) : null;
+    const tdReq = w && w.requests != null ? Number(w.requests) : 0;
+    const allCred = all && all.credit != null ? Number(all.credit) : null;
+    $('kdTodayCred').innerHTML = tdCred != null ? (fmtCred(tdCred) + ' <small class="muted" style="font-size:12.5px">积分</small>') : '—';
+    $('kdTodayReq').textContent = '今日 ' + fmt(tdReq) + ' 次 · 累计 ' + (allCred != null ? (fmtCred(allCred) + ' 积分') : '—');
+
+    const kb = Number((STATE.keyBudgets && STATE.keyBudgets[id]) || 0);
+    const trk = $('kdBudgetTrack'), bar = $('kdBudgetBar');
+    if(kb > 0 && tdCred != null){
+      const pct = Math.min(100, Math.round((tdCred / kb) * 100));
+      trk.hidden = false;
+      bar.style.width = pct + '%';
+      bar.style.background = pct >= 100 ? 'var(--bad)' : (pct >= 80 ? 'var(--warn)' : 'var(--ok)');
+      $('btnKdSetBudget').textContent = '预算 ' + fmtCred(kb);
+      $('kdCoverageNote').textContent = '独立软预算 ' + pct + '%（' + (tdCred > kb ? ('已超支 ' + fmtCred(tdCred - kb)) : ('剩余 ' + fmtCred(kb - tdCred))) + ' 积分）· 归因状态：已归因到具体 Key';
+    } else {
+      trk.hidden = true;
+      $('btnKdSetBudget').textContent = '设 Key 预算';
+      $('kdCoverageNote').textContent = st
+        ? ('归因状态：已归因到具体 Key（来源：' + (st.source || 'analytics') + '）')
+        : '归因状态：当前周期该 Key 暂无调用样本（缺失值显示 —，不补 0）';
+    }
+
+    $('kdSource').textContent = cfg ? '配置中' : '历史账本';
+    const authItems = [
+      ['允许出口', realm ? realmName(realm) : '全部（跟随默认出口）'],
+      ['模型白名单', (cfg && Array.isArray(cfg.models) && cfg.models.length) ? cfg.models.join(', ') : '不限模型'],
+      ['绑定账号', (cfg && Array.isArray(cfg.accounts) && cfg.accounts.length) ? (cfg.accounts.length + ' 个指定账号') : '全池调度'],
+      ['并发 / 日 Token 上限', ((cfg && cfg.concurrency_limit) ? (cfg.concurrency_limit + ' 并发') : '不限并发') + ' · ' + ((cfg && cfg.daily_token_limit) ? fmtShort(cfg.daily_token_limit) : '不限日量')],
+    ];
+    $('kdAuthGrid').innerHTML = authItems.map(([k, v]) =>
+      '<div class="trace-kv-item"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>'
+    ).join('');
+
+    const totTok = w && (w.total_tokens != null || w.tokens != null) ? Number(w.total_tokens ?? w.tokens) : null;
+    $('kdTotalTok').textContent = totTok != null ? (fmtShort(totTok) + ' Token') : '—';
+    const tokItems = [
+      ['输入 Input', w && w.prompt_tokens != null ? fmtShort(w.prompt_tokens) : '—'],
+      ['缓存 Cache', w && w.cached_tokens != null ? fmtShort(w.cached_tokens) : '—'],
+      ['输出 Output', w && w.completion_tokens != null ? fmtShort(w.completion_tokens) : '—'],
+      ['成功率', w && w.success_rate_pct != null ? (w.success_rate_pct + '%') : '—'],
+    ];
+    $('kdTokGrid').innerHTML = tokItems.map(([k, v]) =>
+      '<div class="trace-kv-item"><div class="k">' + esc(k) + '</div><div class="v num">' + esc(v) + '</div></div>'
+    ).join('');
+
+    $('keyDrawer').hidden = false;
+  }
+
+  function promptKeyBudget(keyId){
+    const id = String(keyId || STATE.activeKeyId || '');
+    if(!id) return;
+    const cur = STATE.keyBudgets[id] > 0 ? String(STATE.keyBudgets[id]) : '';
+    const ans = prompt('为该 API Key 设置每日软预算提醒（输入正数，留空或填 0 取消）：', cur);
+    if(ans === null) return;
+    const v = Math.max(0, Number(String(ans).trim()) || 0);
+    if(v > 0) STATE.keyBudgets[id] = v;
+    else delete STATE.keyBudgets[id];
+    try { localStorage.setItem(KEY_BUDGET_STORE, JSON.stringify(STATE.keyBudgets)); } catch(e){}
+    renderSettings();
+    if(!$('keyDrawer').hidden) openKeyDrawer(id);
+    toast(v > 0 ? ('已设置该 Key 每日软预算：' + fmtCred(v) + ' 积分') : '已取消该 Key 软预算', 'ok');
+  }
+
   function renderScheduler(){
     const s = STATE.scheduler || {};
     const on = !!s.enabled;
@@ -3725,66 +3933,126 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       uniq.map(id => '<button type="button" class="pg-chip mono" data-rsim="' + esc(id) + '">' + esc(id) + '</button>').join('');
   }
 
-  function renderRouteSim(){
-    const out = $('routeSimOut');
-    if(!out) return;
-    const raw = ($('routeSimInput').value || '').trim();
-    if(!raw){
-      out.innerHTML = '<span class="muted">输入模型名即可实时透视网关命中规则、目标地址与扣费账号池（纯本地演算，不消耗额度）。</span>';
-      return;
-    }
-    let eff = raw;
+  function evaluateRouteContract(raw, keyId, capReq){
+    const modelIn = String(raw || '').trim();
+    const reasons = [];
+    let ok = true;
+    const keyCfg = keyId ? (STATE.keyRows || []).find(k => String(k.id || '') === String(keyId)) : null;
+    if(keyId && !keyCfg){ ok = false; reasons.push('指定 API Key 不存在'); }
+    if(keyCfg && keyCfg.enabled === false){ ok = false; reasons.push('该 API Key 已停用'); }
+
+    let eff = modelIn;
     let aliasHtml = '';
     const aliasOn = !(STATE.settings && STATE.settings.model_aliases_enabled === false);
-    const aliases = (STATE.settings && STATE.settings.model_aliases) || {};
-    if(aliasOn && aliases[raw] && aliases[raw] !== raw){
-      eff = String(aliases[raw]);
-      aliasHtml = '<span class="badge think">别名改写</span> <b class="mono">' + esc(raw) + '</b> <span class="route-arrow">→</span> ';
+    const aliases = {};
+    (STATE.aliasRows || []).forEach(r => { if(r.from && r.to) aliases[String(r.from).trim()] = String(r.to).trim(); });
+    if(!Object.keys(aliases).length && STATE.settings && STATE.settings.model_aliases){
+      Object.assign(aliases, STATE.settings.model_aliases);
     }
+    if(aliasOn && aliases[modelIn] && aliases[modelIn] !== modelIn){
+      eff = String(aliases[modelIn]);
+      aliasHtml = '<span class="badge think">别名改写</span> <b class="mono">' + esc(modelIn) + '</b> <span class="route-arrow">→</span> ';
+    }
+
+    if(keyCfg && Array.isArray(keyCfg.models) && keyCfg.models.length){
+      if(!keyCfg.models.includes(modelIn) && !keyCfg.models.includes(eff)){
+        ok = false; reasons.push('Key 模型白名单未授权 ' + modelIn);
+      }
+    }
+
+    const catMeta = (STATE.models || []).find(m => m.id === eff) || null;
+    if(capReq && catMeta){
+      if(capReq === 'reasoning' && !catMeta.supports_reasoning){ ok = false; reasons.push('目标模型不支持深度推理'); }
+      if(capReq === 'tools' && !catMeta.supports_tool_calls){ ok = false; reasons.push('目标模型不支持工具调用'); }
+      if(capReq === 'vision' && !catMeta.supports_vision){ ok = false; reasons.push('目标模型不支持视觉输入'); }
+    } else if(capReq && !catMeta){
+      reasons.push('目标模型不在本机目录中（能力约束需实测确认）');
+    }
+
     const pools = STATE.providers || [];
     const activePools = pools.filter(p => p.enabled !== false);
-    // 1. 启用渠道前缀匹配
     for(const p of activePools){
       const pfx = (p.prefix || '').trim();
       if(pfx && eff.startsWith(pfx) && eff.length > pfx.length){
         const up = eff.slice(pfx.length);
-        out.innerHTML = aliasHtml + '<span class="badge ok">命中外部前缀</span>' +
-          '<b class="mono">' + esc(eff) + '</b> <span class="route-arrow">→</span> ' +
-          '<span>剥离前缀 <b class="mono">' + esc(pfx) + '</b></span> <span class="route-arrow">→</span> ' +
-          '<b>' + esc(p.name || p.id) + '</b> <span class="mono muted">(' + esc(p.base_url) + ')</span> ' +
-          '<span class="route-arrow">→</span> 上游模型 <span class="badge accent mono">' + esc(up) + '</span>';
-        return;
+        const badge = ok ? '<span class="badge ok">PASS · 外部前缀</span>' : '<span class="badge bad">FAIL</span>';
+        return {
+          ok, reasons,
+          html: aliasHtml + badge + ' <b class="mono">' + esc(eff) + '</b> <span class="route-arrow">→</span> <b>' + esc(p.name || p.id) + '</b> <span class="badge accent mono">' + esc(up) + '</span>' +
+            (reasons.length ? (' · <span style="color:var(--bad)">' + esc(reasons.join('；')) + '</span>') : '')
+        };
       }
     }
-    // 2. 启用渠道精确模型匹配
     for(const p of activePools){
       if(Array.isArray(p.models) && p.models.includes(eff)){
-        out.innerHTML = aliasHtml + '<span class="badge ok">命中外部模型</span>' +
-          '<b class="mono">' + esc(eff) + '</b> <span class="route-arrow">→</span> ' +
-          '<b>' + esc(p.name || p.id) + '</b> <span class="mono muted">(' + esc(p.base_url) + ')</span> ' +
-          '<span class="badge">透传原模型名</span>';
-        return;
+        const badge = ok ? '<span class="badge ok">PASS · 外部精确</span>' : '<span class="badge bad">FAIL</span>';
+        return {
+          ok, reasons,
+          html: aliasHtml + badge + ' <b class="mono">' + esc(eff) + '</b> <span class="route-arrow">→</span> <b>' + esc(p.name || p.id) + '</b>' +
+            (reasons.length ? (' · <span style="color:var(--bad)">' + esc(reasons.join('；')) + '</span>') : '')
+        };
       }
     }
-    // 3. 检查是否命中了已停用渠道（友好提醒）
-    for(const p of pools.filter(x => x.enabled === false)){
-      const pfx = (p.prefix || '').trim();
-      if((pfx && eff.startsWith(pfx)) || (Array.isArray(p.models) && p.models.includes(eff))){
-        out.innerHTML = aliasHtml + '<span class="badge warn">对应外部渠道已停用</span>' +
-          '<span>渠道 <b>' + esc(p.name || p.id) + '</b> 当前处于停用状态，该请求会落回默认主出口（' + esc(realmName(STATE.defaultRealm)) + '）。</span>';
-        return;
-      }
-    }
-    // 4. 命中 WorkBuddy 主路由
-    const def = STATE.defaultRealm || 'intl';
+
+    const def = (keyCfg && keyCfg.realm) ? keyCfg.realm : (STATE.defaultRealm || 'intl');
     const defAccts = (STATE.accounts || []).filter(a => (a.realm || 'intl') === def);
     const okDef = defAccts.filter(isAcctActive).length;
     const fb = !!(STATE.settings && STATE.settings.cross_realm_fallback);
     const dis = STATE.modelDisabled.has(eff);
-    out.innerHTML = aliasHtml + (dis ? '<span class="badge bad">模型已全局停用</span>' : '<span class="badge accent">WorkBuddy 主路由</span>') +
-      '<b class="mono">' + esc(eff) + '</b> <span class="route-arrow">→</span> ' +
-      realmBadge(def) + ' <span>健康账号 <b class="num">' + okDef + '/' + defAccts.length + '</b></span>' +
-      (def === 'intl' && fb ? ' <span class="route-arrow">→</span> <span class="badge">无号时回退国内版</span>' : '');
+    if(dis){ ok = false; reasons.push('模型已在全局目录停用'); }
+    if(okDef === 0 && !(def === 'intl' && fb)){ ok = false; reasons.push(realmName(def) + ' 当前无健康可用账号'); }
+    const badge = ok ? '<span class="badge ok">PASS · WorkBuddy</span>' : '<span class="badge bad">FAIL</span>';
+    return {
+      ok, reasons,
+      html: aliasHtml + badge + ' <b class="mono">' + esc(eff) + '</b> <span class="route-arrow">→</span> ' +
+        realmBadge(def) + ' <span>健康账号 <b class="num">' + okDef + '/' + defAccts.length + '</b></span>' +
+        (def === 'intl' && fb ? ' <span class="badge">支持跨出口回退</span>' : '') +
+        (reasons.length ? (' · <span style="color:var(--bad)">' + esc(reasons.join('；')) + '</span>') : '')
+    };
+  }
+
+  function populateContractKeys(){
+    const sel = $('rcKeySel');
+    if(!sel) return;
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">默认免 Key / 不限</option>' + (STATE.keyRows || []).filter(k => k.id).map(k =>
+      '<option value="' + esc(k.id) + '"' + (String(k.id) === cur ? ' selected' : '') + '>' + esc(k.name || k.masked || k.id) + '</option>'
+    ).join('');
+  }
+
+  function renderContractsList(){
+    const box = $('rcContractsList');
+    if(!box) return;
+    if(!STATE.contracts.length){ box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = STATE.contracts.map((c, idx) => {
+      const res = evaluateRouteContract(c.model, c.keyId, c.capReq);
+      const capLbl = c.capReq ? (' · 需 ' + ({reasoning:'推理',tools:'工具',vision:'视觉'}[c.capReq] || c.capReq)) : '';
+      return '<div class="contract-row">' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">' +
+          '<span class="badge ' + (res.ok ? 'ok' : 'bad') + '">' + (res.ok ? 'PASS' : 'FAIL') + '</span>' +
+          '<b class="mono">' + esc(c.model) + '</b>' +
+          '<span class="muted">' + esc((c.keyName || '默认 Key') + capLbl) + '</span>' +
+          (res.reasons.length ? ('<span style="color:var(--bad)">(' + esc(res.reasons[0]) + ')</span>') : '') +
+        '</div>' +
+        '<div style="display:flex;gap:5px"><button type="button" class="btn sm" data-rc-load="' + idx + '">载入</button><button type="button" class="btn sm danger" data-rc-del="' + idx + '">删</button></div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderRouteSim(){
+    populateContractKeys();
+    renderContractsList();
+    const out = $('routeSimOut');
+    if(!out) return;
+    const raw = ($('routeSimInput').value || '').trim();
+    if(!raw){
+      out.innerHTML = '<span class="muted">输入模型名即可实时透视 Key 权限、别名解析、能力约束、目标出口与健康度（纯本地无副作用演算）。</span>';
+      return;
+    }
+    const keyId = $('rcKeySel') ? $('rcKeySel').value : '';
+    const capReq = $('rcCapReq') ? $('rcCapReq').value : '';
+    out.innerHTML = evaluateRouteContract(raw, keyId, capReq).html;
   }
 
   function openProvModal(preset, editIdx){
@@ -3985,6 +4253,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       return;
     }
     list.innerHTML = STATE.keyRows.map((k, idx) => {
+      const ks = k.id ? keyStatById(k.id) : null;
+      const kw = (ks && ks.window) || null;
+      const kb = k.id ? Number((STATE.keyBudgets && STATE.keyBudgets[k.id]) || 0) : 0;
+      const tdStr = kw ? ('今日 ' + fmtCred(kw.credit || 0) + ' 积分 · ' + fmt(kw.requests || 0) + ' 次') : '今日暂无调用';
+      const budStr = kb > 0 ? (' · 软预算 ' + fmtCred(kb)) : '';
       return '<div class="key-row" data-kidx="' + idx + '">' +
         '<input class="input" data-kfield="name" value="' + esc(k.name || '') + '" placeholder="备注名称">' +
         '<input class="input mono" data-kfield="key" value="' + esc(k.key || '') + '" placeholder="' + esc(k.masked || '输入或生成 sk-wb-...') + '">' +
@@ -3995,7 +4268,12 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           '<option value="codearts"' + (k.realm === 'codearts' ? ' selected' : '') + '>CodeArts</option>' +
         '</select>' +
         '<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-kfield="enabled"' + (k.enabled !== false ? ' checked' : '') + '> 启用</label>' +
-        '<div style="display:flex;gap:5px"><button type="button" class="btn sm" data-kcopy="' + idx + '">复制</button><button type="button" class="btn sm danger" data-kdel="' + idx + '">删除</button></div>' +
+        '<div style="display:flex;gap:5px">' +
+          (k.id ? ('<button type="button" class="btn sm" data-kledger="' + esc(k.id) + '" title="查看该 Key 责任账本与预算">账本</button>') : '') +
+          '<button type="button" class="btn sm" data-kcopy="' + idx + '">复制</button>' +
+          '<button type="button" class="btn sm danger" data-kdel="' + idx + '">删除</button>' +
+        '</div>' +
+        (k.id ? ('<div class="key-meta-line"><span class="num">' + esc(tdStr + budStr) + '</span><span>授权：' + esc(k.realm ? realmName(k.realm) : '默认出口') + '</span></div>') : '') +
       '</div>';
     }).join('');
   }
@@ -4361,14 +4639,32 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     return {ok, ttft, total, text: finalCopy};
   }
 
+  function updateArenaScoreUi(){
+    if($('arenaScoreSummary')) $('arenaScoreSummary').textContent = '已评 ' + STATE.arenaHistory.length + ' 轮';
+  }
+
+  function checkJsonValidity(txt){
+    const s = String(txt || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    if(!s) return false;
+    try { JSON.parse(s); return true; } catch(e){ return false; }
+  }
+
   async function sendArena(){
     const mA = $('pgModelA').value, mB = $('pgModelB').value;
     const text = ($('pgInput').value || '').trim();
     if(!mA || !mB){ toast('请选择两个要对比的模型', 'warn'); return; }
     if(!text) return;
     $('pgInput').value = '';
-    $('pgArenaNameA').textContent = mA;
-    $('pgArenaNameB').textContent = mB;
+    const blind = !!($('chkArenaBlind') && $('chkArenaBlind').checked);
+    const swap = blind && Math.random() < 0.5;
+    const realA = swap ? mB : mA;
+    const realB = swap ? mA : mB;
+    STATE.arenaBlindMap = {blind, swap, realA, realB, prompt: text};
+    STATE.arenaLastRun = null;
+    if($('arenaVoteBar')) $('arenaVoteBar').hidden = true;
+
+    $('pgArenaNameA').textContent = blind ? '盲测候选 A' : realA;
+    $('pgArenaNameB').textContent = blind ? '盲测候选 B' : realB;
     $('pgArenaBdgA').innerHTML = '<span class="badge accent">生成中…</span>';
     $('pgArenaBdgB').innerHTML = '<span class="badge accent">生成中…</span>';
     const btn = $('btnPlaySend'), stopBtn = $('btnPlayStop');
@@ -4378,21 +4674,41 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     STATE.pgAborts = [cA, cB];
     const msgs = [{role: 'user', content: text}];
     const [rA, rB] = await Promise.all([
-      streamModelInto(mA, msgs, $('pgArenaBodyA'), $('pgArenaMetaA'), $('btnCopyArenaA'), cA.signal),
-      streamModelInto(mB, msgs, $('pgArenaBodyB'), $('pgArenaMetaB'), $('btnCopyArenaB'), cB.signal),
+      streamModelInto(realA, msgs, $('pgArenaBodyA'), $('pgArenaMetaA'), $('btnCopyArenaA'), cA.signal),
+      streamModelInto(realB, msgs, $('pgArenaBodyB'), $('pgArenaMetaB'), $('btnCopyArenaB'), cB.signal),
     ]);
     STATE.pgAborts = [];
     STATE.pgArenaText = {a: rA.text || '', b: rB.text || ''};
     btn.hidden = false; stopBtn.hidden = true;
-    const bdg = (me, other) => {
+
+    const jsonCheck = !!($('chkArenaJson') && $('chkArenaJson').checked);
+    const jA = jsonCheck ? checkJsonValidity(rA.text) : null;
+    const jB = jsonCheck ? checkJsonValidity(rB.text) : null;
+    STATE.arenaLastRun = {realA, realB, blind, prompt: text, rA, rB, jA, jB, voted: false};
+
+    const jsonTag = j => j === null ? '' : (j ? ' <span class="badge ok">JSON ✓</span>' : ' <span class="badge bad">JSON ✗</span>');
+    const bdg = (me, other, j) => {
       if(!me.ok) return '<span class="badge bad">失败</span>';
+      if(blind) return '<span class="badge">盲测待评</span>' + jsonTag(j);
       const tags = [];
       if(other.ok && me.ttft != null && other.ttft != null && me.ttft < other.ttft) tags.push('<span class="badge ok">首字最快</span>');
       if(other.ok && me.total < other.total) tags.push('<span class="badge accent">总速最快</span>');
-      return tags.join(' ') || '<span class="badge ok">完成</span>';
+      return (tags.join(' ') || '<span class="badge ok">完成</span>') + jsonTag(j);
     };
-    $('pgArenaBdgA').innerHTML = bdg(rA, rB);
-    $('pgArenaBdgB').innerHTML = bdg(rB, rA);
+    $('pgArenaBdgA').innerHTML = bdg(rA, rB, jA);
+    $('pgArenaBdgB').innerHTML = bdg(rB, rA, jB);
+    if(blind){
+      $('pgArenaMetaA').dataset.realMeta = $('pgArenaMetaA').textContent;
+      $('pgArenaMetaB').dataset.realMeta = $('pgArenaMetaB').textContent;
+      $('pgArenaMetaA').textContent = '盲测隐藏延迟（投票后揭榜）';
+      $('pgArenaMetaB').textContent = '盲测隐藏延迟（投票后揭榜）';
+    }
+    if($('arenaVoteBar')){
+      $('arenaVotePrompt').innerHTML = blind
+        ? '<b>盲测评分</b>：请选择回答质量更好的一方（投票后揭晓真实模型与延迟）'
+        : '<b>本轮评分</b>：记录本轮胜者并累计到评测战绩榜';
+      $('arenaVoteBar').hidden = false;
+    }
   }
 
   async function sendPlayground(){
@@ -5179,6 +5495,105 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     $('reqLimit').onchange = () => { STATE.reqPage = 1; loadRequests(); };
     if($('btnReqLive')) $('btnReqLive').onclick = () => setReqLive(!STATE.reqLive);
     $('btnReqClear').onclick = () => { $('reqSearch').value = ''; $('reqOutcome').value = ''; $('reqModel').value = ''; if($('reqAccount')) $('reqAccount').value = ''; STATE.reqPage = 1; loadRequests(); };
+    if($('btnCloseKeyDrawer')) $('btnCloseKeyDrawer').onclick = closeKeyDrawer;
+    if($('keyDrawer')) $('keyDrawer').addEventListener('click', e => { if(e.target === $('keyDrawer')) closeKeyDrawer(); });
+    if($('btnKdSetBudget')) $('btnKdSetBudget').onclick = () => promptKeyBudget(STATE.activeKeyId);
+    if($('btnKdGoSettings')) $('btnKdGoSettings').onclick = () => { closeKeyDrawer(); goTab('settings'); };
+    if($('btnKdFilterReqs')) $('btnKdFilterReqs').onclick = () => {
+      const id = STATE.activeKeyId;
+      const nm = $('kdName').textContent || id;
+      closeKeyDrawer();
+      $('reqSearch').value = nm;
+      STATE.reqPage = 1;
+      goTab('requests');
+    };
+    if($('topModelsList')) $('topModelsList').onclick = e => {
+      const kEl = e.target.closest('[data-open-key]');
+      if(kEl){ openKeyDrawer(kEl.dataset.openKey); return; }
+      const aEl = e.target.closest('[data-open-acct]');
+      if(aEl){ openAcctDrawer(aEl.dataset.openAcct); }
+    };
+    if($('rcKeySel')) $('rcKeySel').onchange = renderRouteSim;
+    if($('rcCapReq')) $('rcCapReq').onchange = renderRouteSim;
+    if($('btnSaveContract')) $('btnSaveContract').onclick = () => {
+      const model = ($('routeSimInput').value || '').trim();
+      if(!model){ toast('请先输入要存为契约的模型名', 'warn'); return; }
+      const keyId = $('rcKeySel') ? $('rcKeySel').value : '';
+      const keyName = ($('rcKeySel') && $('rcKeySel').selectedOptions[0]) ? $('rcKeySel').selectedOptions[0].textContent : '默认 Key';
+      const capReq = $('rcCapReq') ? $('rcCapReq').value : '';
+      STATE.contracts.unshift({model, keyId, keyName, capReq});
+      if(STATE.contracts.length > 20) STATE.contracts = STATE.contracts.slice(0, 20);
+      try { localStorage.setItem(CONTRACT_STORE, JSON.stringify(STATE.contracts)); } catch(e){}
+      renderContractsList();
+      toast('已保存路由契约：' + model, 'ok');
+    };
+    if($('btnRunAllContracts')) $('btnRunAllContracts').onclick = () => {
+      if(!STATE.contracts.length){ toast('暂无已保存契约，输入模型名后点「存为契约」即可添加', 'warn'); return; }
+      renderContractsList();
+      const failCnt = STATE.contracts.filter(c => !evaluateRouteContract(c.model, c.keyId, c.capReq).ok).length;
+      toast('全量巡检完成：共 ' + STATE.contracts.length + ' 条契约，' + (failCnt ? (failCnt + ' 条未通过') : '全部 PASS'), failCnt ? 'warn' : 'ok');
+    };
+    if($('rcContractsList')) $('rcContractsList').onclick = e => {
+      const ld = e.target.closest('button[data-rc-load]');
+      if(ld){
+        const c = STATE.contracts[Number(ld.dataset.rcLoad)];
+        if(c){
+          $('routeSimInput').value = c.model;
+          if($('rcKeySel')) $('rcKeySel').value = c.keyId || '';
+          if($('rcCapReq')) $('rcCapReq').value = c.capReq || '';
+          renderRouteSim();
+        }
+        return;
+      }
+      const dl = e.target.closest('button[data-rc-del]');
+      if(dl){
+        STATE.contracts.splice(Number(dl.dataset.rcDel), 1);
+        try { localStorage.setItem(CONTRACT_STORE, JSON.stringify(STATE.contracts)); } catch(e){}
+        renderContractsList();
+      }
+    };
+    if($('arenaVoteBar')) $('arenaVoteBar').onclick = e => {
+      const b = e.target.closest('button[data-arena-vote]');
+      if(!b || !STATE.arenaLastRun || STATE.arenaLastRun.voted) return;
+      const v = b.dataset.arenaVote;
+      const run = STATE.arenaLastRun;
+      run.voted = true;
+      const winnerModel = v === 'A' ? run.realA : (v === 'B' ? run.realB : v);
+      STATE.arenaHistory.unshift({
+        at: new Date().toISOString(),
+        blind: run.blind,
+        prompt: run.prompt.slice(0, 120),
+        modelA: run.realA,
+        modelB: run.realB,
+        winner: winnerModel,
+        ttftA: run.rA.ttft,
+        ttftB: run.rB.ttft,
+        totalA: run.rA.total,
+        totalB: run.rB.total,
+        jsonA: run.jA,
+        jsonB: run.jB,
+      });
+      if(STATE.arenaHistory.length > 50) STATE.arenaHistory = STATE.arenaHistory.slice(0, 50);
+      try { localStorage.setItem(ARENA_HIST_STORE, JSON.stringify(STATE.arenaHistory)); } catch(e){}
+      updateArenaScoreUi();
+      // Reveal blind identities!
+      $('pgArenaNameA').textContent = run.realA;
+      $('pgArenaNameB').textContent = run.realB;
+      if($('pgArenaMetaA').dataset.realMeta) $('pgArenaMetaA').textContent = $('pgArenaMetaA').dataset.realMeta;
+      if($('pgArenaMetaB').dataset.realMeta) $('pgArenaMetaB').textContent = $('pgArenaMetaB').dataset.realMeta;
+      $('arenaVotePrompt').innerHTML = '<b>已揭榜</b>：A = <span class="mono">' + esc(run.realA) + '</span> · B = <span class="mono">' + esc(run.realB) + '</span> · 本轮判胜：<b>' + esc(winnerModel) + '</b>';
+      toast('评分已记录（胜者：' + winnerModel + '）', 'ok');
+    };
+    if($('btnExportArena')) $('btnExportArena').onclick = () => {
+      if(!STATE.arenaHistory.length){ toast('暂无 Arena 评测战绩可导出', 'warn'); return; }
+      const blob = new Blob([JSON.stringify({schemaVersion: 1, exportedAt: new Date().toISOString(), runs: STATE.arenaHistory}, null, 2)], {type: 'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'wb-arena-report-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast('已导出 ' + STATE.arenaHistory.length + ' 轮评测战绩 JSON', 'ok');
+    };
     if($('btnSetBudget')) $('btnSetBudget').onclick = promptDailyBudget;
     if($('btnOpenSandbox')) $('btnOpenSandbox').onclick = openSandboxModal;
     if($('sbFromModel')) $('sbFromModel').onchange = renderSandboxCalc;
@@ -5377,6 +5792,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       else if(e.target.dataset.kfield === 'realm') item.realm = e.target.value;
     });
     $('keysList').addEventListener('click', async e => {
+      const ld = e.target.closest('button[data-kledger]');
+      if(ld){ openKeyDrawer(ld.dataset.kledger); return; }
       const cp = e.target.closest('button[data-kcopy]');
       if(cp){
         const item = STATE.keyRows[Number(cp.dataset.kcopy)];
@@ -5478,6 +5895,10 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       savedDense = localStorage.getItem(DENSE_STORE) === '1';
       STATE.dailyBudget = Math.max(0, Number(localStorage.getItem(BUDGET_STORE) || 0) || 0);
       STATE.topoCollapsed = localStorage.getItem(TOPO_STORE) === '1';
+      try { STATE.keyBudgets = JSON.parse(localStorage.getItem(KEY_BUDGET_STORE) || '{}') || {}; } catch(e){ STATE.keyBudgets = {}; }
+      try { STATE.contracts = JSON.parse(localStorage.getItem(CONTRACT_STORE) || '[]') || []; } catch(e){ STATE.contracts = []; }
+      try { STATE.arenaHistory = JSON.parse(localStorage.getItem(ARENA_HIST_STORE) || '[]') || []; } catch(e){ STATE.arenaHistory = []; }
+      updateArenaScoreUi();
     } catch(e){}
     applyTheme(savedTheme);
     applyAccent(savedAccent);
