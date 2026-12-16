@@ -266,6 +266,26 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 本版更新与完整历史版本请查阅 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**。
 
 <details>
+<summary><b>点击展开 v2.2.0 详细更新记录</b></summary>
+
+### v2.2.0
+
+- **Error Doctor 智能诊断 + 事故条**：请求列表的失败行给出可读诊断——客户端主动取消、11128 渠道 / 提示词指纹拦截、11140 账号受限、网关鉴权或模型白名单未通过等，附证据与可执行动作；列表上方事故条汇总当前异常。 / **Error Doctor + incident strip**: failed request rows get a readable diagnosis (client-cancelled, 11128 channel/prompt fingerprint, 11140 account restricted, gateway auth / model whitelist rejection, ...) with evidence and actionable buttons; an incident strip above the list summarises active trouble.
+- **实时网关决策拓扑**：概览页新增可折叠 SVG 拓扑（API Key → 模型 / 别名 → 渠道 → 账号 / 出口），节点可点穿透筛选，渠道节点显示 TTFT p50。 / **Live gateway decision topology**: a collapsible SVG map on the overview (API key -> model/alias -> channel -> account/exit) whose nodes filter the list on click and whose channel nodes show TTFT p50.
+- **模拟省分沙盒**：选择来源模型、目标模型与替换比例，估算积分节省与续航变化，可一键生成模型别名草案（不自动保存）。 / **Cost sandbox**: pick a source and target model plus a replacement ratio to estimate saved credits and runway, and optionally draft model aliases (nothing is saved automatically).
+- **Key 责任账本**：每个 API Key 一个抽屉，展示授权范围、今日 / 累计消耗归因与独立软预算。 / **Key responsibility ledger**: a drawer per API key with its granted realm, today's and lifetime spend attribution and an independent soft budget.
+- **盲测竞技场**：两个模型并排对比，可开盲测（投票后揭晓真实模型与延迟）与自动 JSON 输出，战绩可导出。 / **Blind-review arena**: two models side by side, optional blind mode (the real model and latency are revealed after voting), automatic JSON output and exportable results.
+- **路由契约实验室**：输入客户端模型名即可本地预演 Key 权限、别名解析、能力约束、目标出口与健康度（无副作用）；可存为常驻契约并一键全量巡检。 / **Route contract lab**: type a client model name to rehearse, locally and without side effects, which key permission, alias, capability constraint, target exit and health would apply; save the combination as a standing contract and re-check all of them in one click.
+- **Provider Studio v2**：多 Key 轮换（一个池多把 key，按 key 记录成功 / 失败与冷却）、4 协议自动探测（openai / openai_responses / anthropic / gemini）、按模型逐个探测、每池独立 TLS 校验开关、880px 宽的 Provider Studio 布局。 / **Provider Studio v2**: multi-key rotation (several keys per pool with per-key success/failure and cooldown tracking), 4-protocol detection (openai / openai_responses / anthropic / gemini), per-model probing, a per-pool TLS-verification switch and an 880px Provider Studio layout.
+- **控制面 WAL 修订审计与回滚**：配置变更走风险预览 → 确认 → 原子写入，journal + revisions 落盘；回滚必须带 preview_id 与 base_revision，启动时自动恢复未完成的写入。 / **Control-plane WAL revision audit and rollback**: config changes go preview (risk summary) -> confirm -> atomic write, with a journal and revisions on disk; rollback requires a preview_id and base_revision, and an interrupted write is recovered at startup.
+- **请求旅程**：按 request_id 记录经过的 phase / provider / key / 状态 / 延迟 / TTFT，可在面板查看最近旅程。 / **Request journeys**: per request_id, the phases, provider, key, status, latency and TTFT are recorded and the latest journeys are viewable in the panel.
+- **异步探测任务 + 单飞刷新**：批量探测改为后台任务（可取消、过期清理、重启后标记中断）；数据新鲜度弹层支持「全部刷新」，同一份数据的并发刷新只发一次。 / **Async probe tasks + single-flight refresh**: bulk probes run as background tasks (cancellable, stale cleanup, interrupted ones marked after restart); the freshness popover refreshes everything and concurrent refreshes of the same data collapse into one request.
+- **CI 精简**：tests.yml 改为跑核心网关 + 旗舰控制台的 8 个套件与 hub.html 内联 JS 语法检查，超时 10 分钟，保留 v* tag == 源码版本断言。 / **CI streamlined**: tests.yml now runs the 8 core gateway / flagship console suites and the hub.html inline JS syntax check with a 10-minute timeout, keeping the v* tag == source version assertion.
+- **新增测试**：`tests/_test_control_plane.py`（请求 ID 与脱敏、旅程环形缓冲与并发、修订事务 409 / 428 / WAL 与白名单回滚、探测任务取消 / 过期 / 重启中断）与 `tests/_preview_console.py`。 / New `tests/_test_control_plane.py` (request IDs and redaction, journey ring buffer and concurrency, revision transactions 409/428/WAL and whitelist rollback, probe task cancel/stale/restart) and `tests/_preview_console.py`.
+
+</details>
+
+<details>
 <summary><b>点击展开 v2.1.2 详细更新记录</b></summary>
 
 ### v2.1.2
