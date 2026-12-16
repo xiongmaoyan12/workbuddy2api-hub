@@ -576,6 +576,66 @@ body.side-mini .side-link{height:36px}
   .ins-grid{grid-template-columns:1fr}
   .tok-comp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* Codex 6.3a x Antigravity Top 3: Error Doctor + Incidents, Live Topology SVG, Cost Sandbox */
+.topo-panel{margin-bottom:14px}
+.topo-hd{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:11px 16px;border-bottom:1px solid var(--line);
+}
+.topo-panel.is-collapsed .topo-hd{border-bottom:0}
+.topo-panel.is-collapsed .topo-body{display:none}
+.topo-body{padding:12px 16px 14px;background:color-mix(in srgb,var(--panel2) 28%,transparent)}
+.topo-wrap{width:100%;overflow-x:auto}
+.topo-svg{width:100%;min-width:640px;height:186px;display:block}
+.topo-flow{stroke-dasharray:6 5;animation:topoDash 1.4s linear infinite}
+.topo-paused .topo-flow{animation-play-state:paused}
+@keyframes topoDash{to{stroke-dashoffset:-22}}
+.topo-node{cursor:pointer;transition:filter .15s ease}
+.topo-node:hover{filter:brightness(1.08)}
+.inc-strip{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.inc-pill{
+  display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:10px;
+  background:color-mix(in srgb,var(--bad) 9%,var(--panel));
+  border:1px solid color-mix(in srgb,var(--bad) 30%,var(--line));
+  font-size:12px;color:var(--fg);cursor:pointer;transition:border-color .15s,background .15s;
+}
+.inc-pill:hover{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,var(--panel))}
+.inc-pill .inc-cnt{
+  padding:1px 6px;border-radius:999px;background:var(--bad-soft);color:var(--bad);
+  font:700 10.5px/1.4 var(--mono);
+}
+.doc-card{
+  padding:12px 13px;border-radius:12px;
+  background:color-mix(in srgb,var(--warn) 8%,var(--panel2));
+  border:1px solid color-mix(in srgb,var(--warn) 34%,var(--line));
+  display:flex;flex-direction:column;gap:8px;
+}
+.doc-card.bad{
+  background:color-mix(in srgb,var(--bad) 8%,var(--panel2));
+  border-color:color-mix(in srgb,var(--bad) 36%,var(--line));
+}
+.doc-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:720}
+.doc-reason{font-size:12px;line-height:1.5;color:var(--fg)}
+.doc-ev{font-size:11px;color:var(--dim);font-family:var(--mono);background:var(--panel);padding:5px 8px;border-radius:7px;border:1px solid var(--line);word-break:break-word}
+.doc-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.sb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sb-kpi{
+  padding:11px 13px;border-radius:11px;background:var(--panel2);border:1px solid var(--line);
+  display:flex;flex-direction:column;gap:3px;
+}
+.sb-kpi .k{font-size:11px;color:var(--dim)}
+.sb-kpi .v{font-size:20px;font-weight:800;letter-spacing:-.02em}
+.sb-kpi .s{font-size:11px;color:var(--dim)}
+.sb-warn{
+  padding:9px 11px;border-radius:9px;font-size:12px;line-height:1.45;
+  background:color-mix(in srgb,var(--warn) 10%,var(--panel2));
+  border:1px solid color-mix(in srgb,var(--warn) 32%,var(--line));color:var(--fg);
+}
+.sb-range-row{display:flex;align-items:center;gap:10px}
+.sb-range-row input[type="range"]{flex:1;accent-color:var(--accent)}
+@media (max-width:640px){
+  .sb-grid{grid-template-columns:1fr}
+}
 .sortable{cursor:pointer;user-select:none}
 .sortable:hover{color:var(--accent)}
 .log-line{padding:2px 0;border-bottom:1px dashed color-mix(in srgb,var(--line) 55%,transparent);word-break:break-word}
@@ -987,6 +1047,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
                 <span class="burn-tag num" id="heroTodayBurn">今日消耗 — 积分</span>
                 <span class="runway-tag num" id="heroRunway">续航计算中</span>
                 <button type="button" class="budget-btn" id="btnSetBudget" title="设置每日积分消耗预算提醒">设预算</button>
+                <button type="button" class="budget-btn" id="btnOpenSandbox" title="模拟把高频模型替换为低倍/免费模型后预计节省的积分与续航">模拟省分</button>
               </div>
               <div class="budget-wrap" id="heroBudgetWrap" hidden>
                 <div class="budget-meta"><span id="heroBudgetLbl">今日预算</span><b class="num" id="heroBudgetPct">0%</b></div>
@@ -1064,6 +1125,19 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
               <div><div class="mk">绑定 Key</div><div class="mv num" id="valCaKeys">0</div></div>
               <div><div class="mk">目录模型</div><div class="mv num" id="valCaModels">—</div></div>
             </div>
+          </div>
+        </div>
+
+        <div class="panel topo-panel" id="ovTopologyPanel">
+          <div class="topo-hd">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span style="font-size:13px;font-weight:720">实时网关决策拓扑</span>
+              <span class="muted" id="topoSummary" style="font-size:11.5px">点击节点可穿透筛选对应出口或通道</span>
+            </div>
+            <button type="button" class="btn sm" id="btnToggleTopo">折叠拓扑</button>
+          </div>
+          <div class="topo-body">
+            <div class="topo-wrap" id="topoWrap"></div>
           </div>
         </div>
 
@@ -1435,6 +1509,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           <button type="button" class="btn sm" id="btnReqClear">重置</button>
           <button type="button" class="btn sm" id="btnExportCsv">导出 CSV</button>
         </div>
+        <div class="inc-strip" id="reqIncidentsBar" hidden></div>
         <div class="panel" style="margin:0">
           <div class="table-scroll" style="border:0;border-radius:0">
             <table>
@@ -1780,6 +1855,15 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         <div class="trace-legend" id="trTokLegend"></div>
       </div>
       <div class="trace-kv" id="trMetaGrid"></div>
+      <div class="doc-card" id="trDoctorCard" hidden>
+        <div class="doc-hd">
+          <span id="trDocTitle">Error Doctor 智能诊断</span>
+          <span class="badge warn" id="trDocTag">待确认</span>
+        </div>
+        <div class="doc-reason" id="trDocReason">—</div>
+        <div class="doc-ev" id="trDocEvidence" hidden></div>
+        <div class="doc-acts" id="trDocActions"></div>
+      </div>
       <div class="trace-card" id="trErrCard" hidden style="border-color:color-mix(in srgb,var(--bad) 38%,var(--line))">
         <div class="trace-card-hd"><span style="color:var(--bad)">错误详情</span><button type="button" class="btn sm" id="btnCopyTrErr">复制错误</button></div>
         <pre class="log-box" id="trErrMsg" style="margin:0;white-space:pre-wrap;word-break:break-word;max-height:200px"></pre>
@@ -1829,6 +1913,60 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       <button type="button" class="btn sm" id="btnAdRefreshCred">刷新积分</button>
       <button type="button" class="btn sm" id="btnAdTest">测活</button>
       <button type="button" class="btn sm primary" id="btnAdEdit">编辑账号配置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：额度替换沙盘 & 性价比顾问 -->
+<div class="modal-mask" id="modalSandbox" hidden>
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(620px,100%)">
+    <div class="modal-hd">
+      <h3>额度替换沙盘与性价比顾问</h3>
+      <button type="button" class="btn sm" data-close="modalSandbox">×</button>
+    </div>
+    <div class="modal-bd" style="display:flex;flex-direction:column;gap:12px">
+      <div class="muted" style="font-size:12px;line-height:1.5" id="sbIntro">
+        基于当前统计周期的历史真实样本，测算把高频高耗模型按比例路由到低倍或免费模型后的预计积分节省与续航提升。
+      </div>
+      <div class="sb-grid">
+        <div>
+          <label class="muted" style="font-size:11.5px;display:block;margin-bottom:4px">来源模型（当前高频消耗）</label>
+          <select class="select" id="sbFromModel" style="width:100%"></select>
+        </div>
+        <div>
+          <label class="muted" style="font-size:11.5px;display:block;margin-bottom:4px">候选替换模型（更低倍率/免费）</label>
+          <select class="select" id="sbToModel" style="width:100%"></select>
+        </div>
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+          <span class="muted">计划分流/替换比例</span>
+          <b class="num" id="sbPctLabel">50%</b>
+        </div>
+        <div class="sb-range-row">
+          <input type="range" id="sbRatio" min="10" max="100" step="10" value="50">
+        </div>
+      </div>
+      <div class="sb-warn" id="sbCompatWarn" hidden></div>
+      <div class="sb-grid">
+        <div class="sb-kpi">
+          <span class="k">预计可省积分（按当前窗口折算）</span>
+          <span class="v num" style="color:var(--ok)" id="sbSaveCred">—</span>
+          <span class="s" id="sbSaveMeta">请选择来源与目标模型</span>
+        </div>
+        <div class="sb-kpi">
+          <span class="k">预计总池续航变化</span>
+          <span class="v num" id="sbNewRunway">—</span>
+          <span class="s" id="sbRunwayMeta">基于当前可用总积分与今日燃尽速率</span>
+        </div>
+      </div>
+      <div class="muted" style="font-size:11px;line-height:1.45" id="sbDisclaimer">
+        说明：若目标模型暂无本机实测均耗，将按目录倍率与来源模型估算；请以实际缓存命中与上下文长度为准。
+      </div>
+    </div>
+    <div class="modal-ft">
+      <button type="button" class="btn sm" data-close="modalSandbox">关闭</button>
+      <button type="button" class="btn sm primary" id="btnSbMakeAlias">生成模型别名草案 →</button>
     </div>
   </div>
 </div>
@@ -1924,6 +2062,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   };
 
   const BUDGET_STORE = 'wb_hub_daily_budget';
+  const TOPO_STORE = 'wb_hub_topo_collapsed';
   const STATE = {
     tab: 'overview',
     viewRealm: 'all',
@@ -1933,6 +2072,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     topRankBy: 'model',
     todayAnalytics: null,
     dailyBudget: 0,
+    topoCollapsed: false,
+    docBusy: false,
     reqLive: false,
     reqLiveTimer: null,
     activeAcctUid: '',
@@ -2272,6 +2413,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     renderTopModels();
     renderTokenInsights();
     renderActivityHeatmap();
+    renderTopology();
     renderHealthAlerts();
   }
 
@@ -2440,6 +2582,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       }
     }
     renderBudgetUi(todayTotalCred);
+    renderTopology();
     renderHealthAlerts();
 
     const fmtSub = x => {
@@ -2897,6 +3040,318 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           loadRequests().catch(() => {});
         }
       }, 5000);
+    }
+  }
+
+  function parseModelMult(m){
+    if(!m || m.credits == null) return null;
+    const raw = String(m.credits).trim().toLowerCase();
+    if(raw === 'free' || raw === '免费' || /^x?0(\.0+)?x?$/.test(raw)) return 0;
+    const mm = raw.match(/([0-9]+(?:\.[0-9]+)?)/);
+    return mm ? Number(mm[1]) : null;
+  }
+
+  function renderTopology(){
+    const wrap = $('topoWrap'), panel = $('ovTopologyPanel');
+    if(!wrap || !panel) return;
+    panel.classList.toggle('is-collapsed', !!STATE.topoCollapsed);
+    panel.classList.toggle('topo-paused', !!STATE.topoCollapsed || document.hidden);
+    if($('btnToggleTopo')) $('btnToggleTopo').textContent = STATE.topoCollapsed ? '展开拓扑' : '折叠拓扑';
+
+    const accts = STATE.accounts || [];
+    const keys = ((STATE.settings && STATE.settings.api_keys) || []).filter(k => k.enabled !== false);
+    const aliasesCnt = (STATE.aliasRows || []).filter(a => a.from && a.to).length;
+    const provs = (STATE.providers || []).filter(p => p.enabled !== false);
+    const taAccts = (STATE.todayAnalytics && STATE.todayAnalytics.accounts) || [];
+    const sumR = r => {
+      const list = accts.filter(a => (a.realm || 'intl') === r);
+      const ok = list.filter(isAcctActive);
+      const av = ok.reduce((s, a) => s + Number((a.credits && a.credits.remain) || 0), 0);
+      const td = taAccts.filter(x => (x.realm || 'intl') === r).reduce((s, x) => ({
+        cred: s.cred + Number((x.window && x.window.credit) || 0),
+        req: s.req + Number((x.window && x.window.requests) || 0),
+      }), {cred: 0, req: 0});
+      return {ok: ok.length, tot: list.length, av, cred: td.cred, req: td.req};
+    };
+    const intl = sumR('intl'), cn = sumR('cn');
+    const u = STATE.usage || {}, p = STATE.perf || {};
+    const totalReq = Number(u.requests || 0);
+    const rateTxt = p.success_rate_pct != null ? (p.success_rate_pct + '%') : '—';
+    const ttftTxt = (p.ttft_ms && p.ttft_ms.p50 != null) ? (Math.round(p.ttft_ms.p50) + 'ms') : '—';
+    if($('topoSummary')){
+      $('topoSummary').textContent = '默认出口：' + realmName(STATE.defaultRealm) + ' · 别名 ' + aliasesCnt + ' 条 · 外部渠道 ' + provs.length + ' 个（点击节点可穿透）';
+    }
+
+    const targets = [
+      {id: 'intl', y: 12, label: '国际版 Global', sub: intl.ok + '/' + intl.tot + ' 健康 · 余 ' + fmtCred(intl.av), meta: '今日 ' + fmtCred(intl.cred) + ' 分 · ' + fmt(intl.req) + ' 次', color: 'var(--accent)', active: intl.ok > 0, weight: Math.max(1.4, Math.min(4.2, 1.4 + (intl.req / Math.max(1, intl.req + cn.req)) * 2.8))},
+      {id: 'cn', y: 70, label: '国内版 China', sub: cn.ok + '/' + cn.tot + ' 健康 · 余 ' + fmtCred(cn.av), meta: '今日 ' + fmtCred(cn.cred) + ' 分 · ' + fmt(cn.req) + ' 次', color: 'var(--warn)', active: cn.ok > 0, weight: Math.max(1.4, Math.min(4.2, 1.4 + (cn.req / Math.max(1, intl.req + cn.req)) * 2.8))},
+      {id: 'providers', y: 128, label: '外部聚合渠道', sub: provs.length + ' 个已启用渠道', meta: provs.length ? provs.slice(0, 2).map(x => x.prefix || x.name).join(' · ') : '点击前往一键接入', color: 'var(--ok)', active: provs.length > 0, weight: provs.length > 0 ? 2.0 : 1.2},
+    ];
+
+    const paths = targets.map(t => {
+      const cy = t.y + 24;
+      const d = 'M 468 93 C 510 93, 512 ' + cy + ', 552 ' + cy;
+      return '<path d="' + d + '" fill="none" stroke="' + t.color + '" stroke-opacity="' + (t.active ? '0.68' : '0.24') + '" stroke-width="' + t.weight.toFixed(1) + '" class="' + (t.active ? 'topo-flow' : '') + '"/>';
+    }).join('');
+
+    const rightNodes = targets.map(t => {
+      const isSel = STATE.viewRealm === t.id;
+      return '<g class="topo-node" data-topo-act="' + esc(t.id) + '">' +
+        '<rect x="552" y="' + t.y + '" width="196" height="48" rx="10" fill="var(--panel)" stroke="' + (isSel ? t.color : 'var(--line-hover)') + '" stroke-width="' + (isSel ? '2' : '1') + '"/>' +
+        '<circle cx="566" cy="' + (t.y + 17) + '" r="4" fill="' + (t.active ? t.color : 'var(--dim)') + '"/>' +
+        '<text x="576" y="' + (t.y + 20) + '" fill="var(--fg)" font-size="12" font-weight="700">' + esc(t.label) + '</text>' +
+        '<text x="564" y="' + (t.y + 34) + '" fill="var(--dim)" font-size="10.2">' + esc(t.sub) + '</text>' +
+        '<text x="740" y="' + (t.y + 20) + '" text-anchor="end" fill="' + t.color + '" font-size="10" font-weight="650">' + esc(t.meta.split(' · ')[0]) + '</text>' +
+      '</g>';
+    }).join('');
+
+    wrap.innerHTML = '<svg class="topo-svg" viewBox="0 0 760 186" preserveAspectRatio="xMidYMid meet">' +
+      '<path d="M 188 93 L 268 93" fill="none" stroke="var(--accent)" stroke-opacity="0.7" stroke-width="2.4" class="topo-flow"/>' +
+      paths +
+      '<g class="topo-node" data-topo-act="settings">' +
+        '<rect x="12" y="55" width="176" height="76" rx="12" fill="var(--panel)" stroke="var(--line-hover)"/>' +
+        '<circle cx="28" cy="75" r="4" fill="var(--accent)"/>' +
+        '<text x="38" y="79" fill="var(--fg)" font-size="12.5" font-weight="720">客户端 / API Keys</text>' +
+        '<text x="26" y="99" fill="var(--dim)" font-size="10.5">' + esc(keys.length + ' 个活跃 Key · ' + fmt(totalReq) + ' 次请求') + '</text>' +
+        '<text x="26" y="116" fill="var(--dim)" font-size="10">' + esc('点击管理 Key 与接入配置 →') + '</text>' +
+      '</g>' +
+      '<g class="topo-node" data-topo-act="all">' +
+        '<rect x="268" y="45" width="200" height="96" rx="14" fill="var(--panel)" stroke="var(--accent)" stroke-width="1.6"/>' +
+        '<text x="368" y="69" text-anchor="middle" fill="var(--fg)" font-size="13" font-weight="780">WorkBuddy Hub 中枢</text>' +
+        '<text x="368" y="89" text-anchor="middle" fill="var(--accent)" font-size="11" font-weight="650">' + esc('默认：' + realmName(STATE.defaultRealm) + ' · 别名 ' + aliasesCnt) + '</text>' +
+        '<text x="368" y="109" text-anchor="middle" fill="var(--dim)" font-size="10.5">' + esc('成功率 ' + rateTxt + ' · P50 ' + ttftTxt) + '</text>' +
+        '<text x="368" y="127" text-anchor="middle" fill="var(--dim)" font-size="9.8">点击重置为全部出口视图</text>' +
+      '</g>' +
+      rightNodes +
+    '</svg>';
+  }
+
+  function diagnoseTrace(row){
+    const status = Number(row.status || 0);
+    const outcome = String(row.outcome || '').toLowerCase();
+    const rawMsg = String(row.message || row.error_message || row.error || '').trim();
+    const low = rawMsg.toLowerCase();
+    const acts = [];
+    const acctUid = row.account ? String(row.account) : '';
+    const modelId = row.model ? String(row.model) : '';
+
+    if(outcome === 'client_aborted'){
+      return {
+        lvl: 'warn', tag: '客户端中断', title: '客户端主动取消了本次请求',
+        reason: '请求尚未生成完毕前由调用方断开（例如手动点停止、超时阈值过短或切换对话），通常不是网关或账号故障，无需刷新凭证。',
+        ev: 'outcome=client_aborted · status=' + (status || '—') + (rawMsg ? (' · ' + rawMsg.slice(0, 140)) : ''),
+        acts: modelId ? [{id: 'replay', label: '在对话台复测此模型'}] : []
+      };
+    }
+    if(low.includes('11128') || low.includes('unapproved channel') || low.includes('illegal api invocation')){
+      return {
+        lvl: 'bad', tag: '11128 渠道指纹', title: '命中上游 11128 渠道/提示词指纹拦截',
+        reason: '上游校验识别到客户端系统提示词或请求头特征。请先对照 docs/TROUBLESHOOTING-11-128.md 核查请求头与系统提示词，不要盲目轮换账号。',
+        ev: 'status=' + status + ' · ' + (rawMsg || 'code 11128').slice(0, 180),
+        acts: modelId ? [{id: 'replay', label: '用纯净提示词复测此模型'}] : []
+      };
+    }
+    if(low.includes('11140') || low.includes('banned') || low.includes('risk') || low.includes('封禁')){
+      if(acctUid) acts.push({id: 'inspect', label: '透视该账号状态'});
+      if(acctUid) acts.push({id: 'test', label: '对该账号测活'});
+      return {
+        lvl: 'bad', tag: '11140 账号受限', title: '上游账号可能触发风控或额度封禁',
+        reason: '该账号返回受限/风控特征，继续高并发重试可能触发更长冷却；建议先打开账号透视确认状态，必要时暂时停用该账号。',
+        ev: 'status=' + status + ' · ' + (rawMsg || '11140').slice(0, 180),
+        acts
+      };
+    }
+    if(status === 401 || status === 403){
+      const isGwAuth = low.includes('api key') || low.includes('invalid_api_key') || low.includes('missing authorization') || low.includes('not allowed for key');
+      if(isGwAuth){
+        return {
+          lvl: 'warn', tag: '网关鉴权', title: '本机网关 API Key 鉴权或模型白名单未通过',
+          reason: '根据错误原文判断为客户端传入本机网关的 Key 无效或未授权该模型，而非上游账号过期。请前往「设置与 Key」核对 Key 与模型权限。',
+          ev: 'status=' + status + ' · ' + rawMsg.slice(0, 180),
+          acts: [{id: 'settings', label: '前往设置与 Key'}]
+        };
+      }
+      if(acctUid){
+        acts.push({id: 'refresh', label: '刷新该账号凭证'});
+        acts.push({id: 'inspect', label: '透视该账号'});
+      }
+      return {
+        lvl: 'bad', tag: '上游鉴权', title: '上游账号登录凭证失效或无权调用该模型',
+        reason: '上游返回 ' + status + '，常见于 OAuth Token 过期或该账号套餐不包含目标模型；可先尝试刷新该账号凭证再复测。',
+        ev: 'status=' + status + (rawMsg ? (' · ' + rawMsg.slice(0, 180)) : ' · 无更多错误原文'),
+        acts
+      };
+    }
+    if(status === 429 || low.includes('rate limit') || low.includes('too many') || low.includes('quota')){
+      if(acctUid) acts.push({id: 'inspect', label: '透视账号配额'});
+      if(modelId) acts.push({id: 'replay', label: '复测此模型'});
+      return {
+        lvl: 'warn', tag: '429 限流/配额', title: '触发并发限流或账号/模型配额上限',
+        reason: '可能是单账号并发打满、上游速率限制或该模型日配额耗尽；建议先查看账号剩余额度与当日消耗，避免短时间密集刷新凭证。',
+        ev: 'status=' + status + (rawMsg ? (' · ' + rawMsg.slice(0, 180)) : ' · 限流响应'),
+        acts
+      };
+    }
+    if(status >= 500 || low.includes('timeout') || low.includes('timed out') || low.includes('reset') || low.includes('eof') || outcome === 'upstream_aborted'){
+      if(modelId) acts.push({id: 'replay', label: '在对话台复测此模型'});
+      if(acctUid) acts.push({id: 'test', label: '测活该账号'});
+      return {
+        lvl: 'warn', tag: '上游抖动 ' + (status || ''), title: '上游节点瞬时错误或连接超时',
+        reason: '上游服务返回 ' + (status || '异常中断') + '，多为瞬时过载、代理出口波动或长思考超时；可先在对话台快速复测确认是否已恢复。',
+        ev: 'status=' + (status || '—') + ' · outcome=' + (outcome || '—') + (rawMsg ? (' · ' + rawMsg.slice(0, 160)) : ''),
+        acts
+      };
+    }
+    if(acctUid) acts.push({id: 'inspect', label: '透视该账号'});
+    if(modelId) acts.push({id: 'replay', label: '复测此模型'});
+    return {
+      lvl: 'warn', tag: '待确认', title: '未匹配已知故障模板（请结合下方错误原文判断）',
+      reason: '当前记录证据不足以归类为特定故障码，已保留完整原始错误供排查。',
+      ev: 'status=' + (status || '—') + ' · outcome=' + (outcome || '—') + (rawMsg ? (' · ' + rawMsg.slice(0, 160)) : ''),
+      acts
+    };
+  }
+
+  function renderIncidents(rows){
+    const bar = $('reqIncidentsBar');
+    if(!bar) return;
+    const failed = (rows || []).filter(r => !(r.outcome === 'completed' || (!r.error && r.status < 400)));
+    if(!failed.length){ bar.hidden = true; bar.innerHTML = ''; return; }
+    const groups = new Map();
+    failed.forEach(r => {
+      const code = r.outcome === 'client_aborted' ? '客户端取消' : ('HTTP ' + (r.status || 'ERR'));
+      const model = r.model || 'unknown';
+      const realm = r.realm || 'intl';
+      const k = code + '|' + model + '|' + realm;
+      if(!groups.has(k)) groups.set(k, {code, model, realm, count: 0, lastIso: r.iso || ''});
+      const g = groups.get(k);
+      g.count++;
+    });
+    const list = Array.from(groups.values()).sort((a, b) => b.count - a.count).slice(0, 4);
+    bar.hidden = false;
+    bar.innerHTML = list.map(g =>
+      '<button type="button" class="inc-pill" data-inc-model="' + esc(g.model) + '" title="点击筛选该故障事件关联的失败请求">' +
+        '<span class="inc-cnt">' + esc(g.count) + ' 次</span>' +
+        '<b>' + esc(g.code) + '</b>' +
+        '<span class="mono" style="font-size:11.5px">' + esc(g.model) + '</span>' +
+        '<span class="muted" style="font-size:11px">' + esc(realmName(g.realm)) + '</span>' +
+      '</button>'
+    ).join('');
+  }
+
+  async function openSandboxModal(){
+    if(!STATE.models || !STATE.models.length){
+      try {
+        const cat = await apiGet('/v1/models?realm=all');
+        STATE.models = (cat && Array.isArray(cat.data)) ? cat.data : [];
+      } catch(e){}
+    }
+    const byModel = (STATE.usage && STATE.usage.by_model) || {};
+    const spentModels = Object.entries(byModel)
+      .map(([id, st]) => ({id, cred: Number((st && st.credit) || 0), req: Number((st && st.requests) || 0), tok: Number((st && (st.total_tokens || st.tokens)) || 0)}))
+      .filter(x => x.req > 0)
+      .sort((a, b) => (b.cred - a.cred) || (b.req - a.req));
+    const fromSel = $('sbFromModel'), toSel = $('sbToModel');
+    if(!spentModels.length){
+      fromSel.innerHTML = '<option value="">当前统计周期暂无模型消耗记录</option>';
+    } else {
+      fromSel.innerHTML = spentModels.map(x =>
+        '<option value="' + esc(x.id) + '">' + esc(x.id) + '（' + fmtCred(x.cred) + ' 积分 · ' + fmt(x.req) + ' 次）</option>'
+      ).join('');
+    }
+    const catModels = (STATE.models || []).slice().sort((a, b) => {
+      const ma = parseModelMult(a), mb = parseModelMult(b);
+      return (ma == null ? 99 : ma) - (mb == null ? 99 : mb);
+    });
+    const toList = catModels.length ? catModels : spentModels.map(x => ({id: x.id, credits: null}));
+    toSel.innerHTML = toList.map(m => {
+      const mult = parseModelMult(m);
+      const tag = mult === 0 ? '免费' : (mult != null ? ('x' + mult) : '倍率未知');
+      return '<option value="' + esc(m.id) + '">' + esc(m.id) + '（' + esc(tag) + '）</option>';
+    }).join('');
+    if(spentModels.length && toList.length){
+      const bestAlt = toList.find(m => m.id !== spentModels[0].id);
+      if(bestAlt) toSel.value = bestAlt.id;
+    }
+    $('modalSandbox').hidden = false;
+    renderSandboxCalc();
+  }
+
+  function renderSandboxCalc(){
+    const fromId = $('sbFromModel').value;
+    const toId = $('sbToModel').value;
+    const ratio = Number($('sbRatio').value || 50) / 100;
+    $('sbPctLabel').textContent = Math.round(ratio * 100) + '%';
+    const warnBox = $('sbCompatWarn');
+    if(!fromId || !toId){
+      $('sbSaveCred').textContent = '—';
+      $('sbNewRunway').textContent = '—';
+      $('sbSaveMeta').textContent = '当前周期暂无足够样本';
+      warnBox.hidden = true;
+      return;
+    }
+    const byModel = (STATE.usage && STATE.usage.by_model) || {};
+    const fSt = byModel[fromId] || {};
+    const tSt = byModel[toId] || {};
+    const fCred = Number(fSt.credit || 0), fReq = Number(fSt.requests || 0);
+    const tCred = Number(tSt.credit || 0), tReq = Number(tSt.requests || 0);
+    const fMeta = (STATE.models || []).find(m => m.id === fromId) || {};
+    const tMeta = (STATE.models || []).find(m => m.id === toId) || {};
+    const fMult = parseModelMult(fMeta), tMult = parseModelMult(tMeta);
+
+    // Capability compatibility warnings
+    const missingCaps = [];
+    if(fMeta.supports_reasoning && !tMeta.supports_reasoning) missingCaps.push('深度推理 (Reasoning)');
+    if(fMeta.supports_vision && !tMeta.supports_vision) missingCaps.push('视觉理解 (Vision)');
+    if(fMeta.supports_tool_calls && !tMeta.supports_tool_calls) missingCaps.push('工具调用 (Tools)');
+    if(fromId === toId){
+      warnBox.hidden = false;
+      warnBox.textContent = '来源模型与目标模型相同，替换不会产生积分节省。';
+    } else if(missingCaps.length){
+      warnBox.hidden = false;
+      warnBox.textContent = '能力兼容性提示：目标模型缺少来源模型的 ' + missingCaps.join('、') + '，建议仅对纯文本/轻量任务分流。';
+    } else {
+      warnBox.hidden = true;
+    }
+
+    let targetPerReq = null, sourceNote = '';
+    const fPerReq = fReq > 0 ? (fCred / fReq) : 0;
+    if(tMult === 0){
+      targetPerReq = 0;
+      sourceNote = '目标为目录 0 倍免费模型';
+    } else if(tReq >= 3 && tCred >= 0){
+      targetPerReq = tCred / tReq;
+      sourceNote = '基于本机实测（目标 ' + fmt(tReq) + ' 次样本均耗 ' + fmtCred(targetPerReq) + ' 分/次）';
+    } else if(fMult != null && fMult > 0 && tMult != null){
+      targetPerReq = fPerReq * (tMult / fMult);
+      sourceNote = '按目录倍率比估算（x' + fMult + ' → x' + tMult + '）';
+    } else {
+      targetPerReq = fPerReq;
+      sourceNote = '缺少目标模型实测与倍率信息，保守按零节省估算';
+    }
+
+    const movedReq = fReq * ratio;
+    const saved = Math.max(0, (fPerReq - targetPerReq) * movedReq);
+    $('sbSaveCred').textContent = (saved > 0 ? '+' : '') + fmtCred(saved) + ' 积分';
+    $('sbSaveMeta').textContent = '来源 ' + fmt(fReq) + ' 次（均耗 ' + fmtCred(fPerReq) + ' 分/次）· ' + sourceNote;
+
+    // Runway projection using today's burn & total available credits
+    const accts = (STATE.accounts || []).filter(isAcctActive);
+    const sumAvail = accts.reduce((s, a) => s + Number((a.credits && a.credits.remain) || 0), 0);
+    const tdSum = (STATE.todayAnalytics && STATE.todayAnalytics.summary && STATE.todayAnalytics.summary.window) || {};
+    const todayBurn = Number(tdSum.credit || 0);
+    const rngDays = STATE.ovRange === 'week' ? 7 : (STATE.ovRange === 'month' ? 30 : 1);
+    const dailySaved = saved / rngDays;
+    if(sumAvail <= 0 || todayBurn <= 0.01){
+      $('sbNewRunway').textContent = '额度充沛';
+      $('sbRunwayMeta').textContent = '今日几乎零消耗，替换后仍保持充沛续航';
+    } else {
+      const oldDays = sumAvail / todayBurn;
+      const newBurn = Math.max(0.01, todayBurn - dailySaved);
+      const newDays = sumAvail / newBurn;
+      const fmtD = d => d > 999 ? '999+ 天' : ((d >= 10 ? Math.round(d) : d.toFixed(1)) + ' 天');
+      $('sbNewRunway').textContent = fmtD(oldDays) + ' → ' + fmtD(newDays);
+      $('sbRunwayMeta').textContent = '日均燃尽预计从 ' + fmtCred(todayBurn) + ' 降至 ' + fmtCred(Math.max(0, todayBurn - dailySaved)) + ' 积分/天';
     }
   }
 
@@ -3427,6 +3882,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       return [r.model, r.account, ai.name, r.key_name, r.key, realmName(r.realm || 'intl')].join(' ').toLowerCase().includes(q);
     });
     STATE.reqDisplayRows = rows;
+    renderIncidents(STATE.recentRows || []);
     $('reqPageInfo').textContent = '第 ' + STATE.reqPage + ' / ' + STATE.reqTotalPages + ' 页 · 共 ' + fmt(STATE.reqTotal) + ' 条';
     $('btnReqPrev').disabled = STATE.reqPage <= 1;
     $('btnReqNext').disabled = STATE.reqPage >= STATE.reqTotalPages;
@@ -3602,6 +4058,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       {label: '打开流式对话测试台 (Playground)', hint: '快捷键 P', run: () => openPlayground()},
       {label: '打开双模型 PK 对比台 (Arena)', hint: 'Arena', run: () => openPlayground('', 'arena')},
       {label: '设置每日积分消耗预算提醒', hint: 'Budget', run: () => promptDailyBudget()},
+      {label: '打开额度替换沙盘（模拟省分与续航）', hint: 'Sandbox', run: () => openSandboxModal()},
+      {label: '折叠 / 展开实时网关决策拓扑', hint: 'Topology', run: () => { STATE.topoCollapsed = !STATE.topoCollapsed; try { localStorage.setItem(TOPO_STORE, STATE.topoCollapsed ? '1' : '0'); } catch(e){} renderTopology(); }},
       {label: '统计周期切换为：今日', hint: 'Range', run: () => { goTab('overview'); const b = document.querySelector('#ovRangeSeg button[data-ovrange="today"]'); if(b) b.click(); }},
       {label: '统计周期切换为：本周', hint: 'Range', run: () => { goTab('overview'); const b = document.querySelector('#ovRangeSeg button[data-ovrange="week"]'); if(b) b.click(); }},
       {label: '统计周期切换为：本月', hint: 'Range', run: () => { goTab('overview'); const b = document.querySelector('#ovRangeSeg button[data-ovrange="month"]'); if(b) b.click(); }},
@@ -3734,6 +4192,25 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     $('trMetaGrid').innerHTML = kv.map(x => '<div><div class="k">' + esc(x.k) + '</div><div class="v">' + esc(x.v) + '</div></div>').join('');
 
     const errText = row.message || row.error_message || '';
+    const docCard = $('trDoctorCard');
+    if(docCard){
+      if(ok && !errText){
+        docCard.hidden = true;
+      } else {
+        const diag = diagnoseTrace(row);
+        docCard.hidden = false;
+        docCard.className = 'doc-card' + (diag.lvl === 'bad' ? ' bad' : '');
+        $('trDocTitle').textContent = diag.title;
+        $('trDocTag').textContent = diag.tag;
+        $('trDocTag').className = 'badge ' + (diag.lvl === 'bad' ? 'bad' : 'warn');
+        $('trDocReason').textContent = diag.reason;
+        $('trDocEvidence').hidden = !diag.ev;
+        $('trDocEvidence').textContent = diag.ev;
+        $('trDocActions').innerHTML = (diag.acts || []).map(a =>
+          '<button type="button" class="btn sm" data-doc-act="' + esc(a.id) + '">' + esc(a.label) + '</button>'
+        ).join('');
+      }
+    }
     $('trErrCard').hidden = ok && !errText;
     $('trErrMsg').textContent = errText || '无详细错误信息';
     $('traceDrawer').hidden = false;
@@ -4703,6 +5180,74 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if($('btnReqLive')) $('btnReqLive').onclick = () => setReqLive(!STATE.reqLive);
     $('btnReqClear').onclick = () => { $('reqSearch').value = ''; $('reqOutcome').value = ''; $('reqModel').value = ''; if($('reqAccount')) $('reqAccount').value = ''; STATE.reqPage = 1; loadRequests(); };
     if($('btnSetBudget')) $('btnSetBudget').onclick = promptDailyBudget;
+    if($('btnOpenSandbox')) $('btnOpenSandbox').onclick = openSandboxModal;
+    if($('sbFromModel')) $('sbFromModel').onchange = renderSandboxCalc;
+    if($('sbToModel')) $('sbToModel').onchange = renderSandboxCalc;
+    if($('sbRatio')) $('sbRatio').oninput = renderSandboxCalc;
+    if($('btnSbMakeAlias')) $('btnSbMakeAlias').onclick = () => {
+      const f = $('sbFromModel').value, t = $('sbToModel').value;
+      if(!f || !t || f === t){ toast('请选择不同的来源与目标模型', 'warn'); return; }
+      const hit = STATE.aliasRows.find(x => x.from === f);
+      if(hit) hit.to = t;
+      else STATE.aliasRows.push({from: f, to: t});
+      $('modalSandbox').hidden = true;
+      goTab('settings');
+      renderAliases();
+      setTimeout(() => { if($('aliasesList')) $('aliasesList').scrollIntoView({behavior: 'smooth', block: 'center'}); }, 120);
+      toast('已生成别名草案 ' + f + ' → ' + t + '，核对后点「保存别名映射」生效', 'ok');
+    };
+    if($('btnToggleTopo')) $('btnToggleTopo').onclick = () => {
+      STATE.topoCollapsed = !STATE.topoCollapsed;
+      try { localStorage.setItem(TOPO_STORE, STATE.topoCollapsed ? '1' : '0'); } catch(e){}
+      renderTopology();
+    };
+    if($('topoWrap')) $('topoWrap').onclick = e => {
+      const node = e.target.closest('[data-topo-act]');
+      if(!node) return;
+      const act = node.dataset.topoAct;
+      if(act === 'settings') goTab('settings');
+      else if(act === 'providers') goTab('providers');
+      else if(act === 'all' || act === 'intl' || act === 'cn') switchViewRealm(act);
+    };
+    document.addEventListener('visibilitychange', () => {
+      const p = $('ovTopologyPanel');
+      if(p) p.classList.toggle('topo-paused', !!STATE.topoCollapsed || document.hidden);
+    });
+    if($('reqIncidentsBar')) $('reqIncidentsBar').onclick = e => {
+      const pill = e.target.closest('button[data-inc-model]');
+      if(!pill) return;
+      $('reqOutcome').value = 'failed';
+      $('reqSearch').value = pill.dataset.incModel || '';
+      STATE.reqPage = 1;
+      loadRequests();
+    };
+    if($('trDocActions')) $('trDocActions').onclick = async e => {
+      const btn = e.target.closest('button[data-doc-act]');
+      if(!btn || STATE.docBusy) return;
+      const act = btn.dataset.docAct;
+      const row = STATE.activeTrace || {};
+      if(act === 'replay'){
+        closeTraceDrawer();
+        openPlayground(row.model || '');
+        return;
+      }
+      if(act === 'settings'){
+        closeTraceDrawer();
+        goTab('settings');
+        return;
+      }
+      if(act === 'inspect' && row.account){
+        closeTraceDrawer();
+        openAcctDrawer(String(row.account));
+        return;
+      }
+      if((act === 'refresh' || act === 'test') && row.account){
+        STATE.docBusy = true;
+        try {
+          await runAndReport(btn, act === 'refresh' ? '/accounts/refresh' : '/accounts/test', {uid: String(row.account)}, act === 'refresh' ? '该账号凭证已刷新' : '该账号测活完成');
+        } finally { STATE.docBusy = false; }
+      }
+    };
     if($('ovAlertsBar')) $('ovAlertsBar').onclick = e => {
       const btn = e.target.closest('button[data-alert-act]');
       if(!btn) return;
@@ -4932,6 +5477,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       savedSide = localStorage.getItem(SIDE_STORE) === '1';
       savedDense = localStorage.getItem(DENSE_STORE) === '1';
       STATE.dailyBudget = Math.max(0, Number(localStorage.getItem(BUDGET_STORE) || 0) || 0);
+      STATE.topoCollapsed = localStorage.getItem(TOPO_STORE) === '1';
     } catch(e){}
     applyTheme(savedTheme);
     applyAccent(savedAccent);
