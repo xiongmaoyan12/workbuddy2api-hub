@@ -22976,19 +22976,18 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, out)
 
     def _get_egg_pools(self):
-        data = wb_egg_pools.load(ACCOUNTS_DIR)
-        return self._json(200, {"pools": data.get("pools", [])})
+        return self._json(200, wb_egg_pools.load_public(ACCOUNTS_DIR))
 
     def _route_egg_save(self):
-        """``POST /egg/save``：整表覆盖 ``{"pools": [...]}``。"""
+        """``POST /egg/save``：按 (pool.id, key.id) 安全合并密钥并原子保存。"""
         payload = self._payload_or_error()
         if payload is None:
             return
         try:
             saved = wb_egg_pools.save(ACCOUNTS_DIR, payload)
         except Exception as exc:
-            return self._error(500, "写入鸡蛋池失败：%s" % exc_detail(exc))
-        log("egg pools saved: %d" % len(saved["pools"]))
+            return self._error(500, "写入外部渠道失败：%s" % exc_detail(exc))
+        log("egg pools saved: %d (rev=%s)" % (len(saved["pools"]), saved.get("revision")))
         return self._json(200, saved)
 
     def _route_egg_test(self):
@@ -23008,7 +23007,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, {"results": results, "tested": len(results)})
 
     def _route_egg_smart_add(self):
-        """``POST /egg/smart-add``：智能识别粘贴的 Key / 文本，自动探测平台并保存。"""
+        """``POST /egg/smart-add``：智能识别粘贴的 Key / 文本，自动探测平台并保存（响应严格脱敏）。"""
         payload = self._payload_or_error()
         if payload is None:
             return
@@ -23025,103 +23024,183 @@ class Handler(BaseHTTPRequestHandler):
             next_list.append(pool)
             saved_pools = wb_egg_pools.save(ACCOUNTS_DIR, {"pools": next_list}).get("pools", [])
             log("egg smart-add saved: %s (%s)" % (pool.get("id"), pool.get("base_url")))
-        return self._json(200, {"ok": True, "pool": pool, "probe": result.get("probe") or {}, "pools": saved_pools})
+        return self._json(200, {
+            "ok": True,
+            "pool": wb_egg_pools.redact_pool(pool),
+            "probe": result.get("probe") or {},
+            "pools": saved_pools,
+        })
 
     def _route_egg_discover(self):
         """``POST /egg/discover``：扫描本机 127.0.0.1 常见 AI 服务端口。"""
         return self._json(200, wb_egg_pools.discover_local())
 
+    def _route_egg_detect_protocol(self):
+        """``POST /egg/detect-protocol``：并发探测四协议证据矩阵（支持复用已保存 pool_id/key_id）。"""
+        payload = self._payload_or_error()
+        if payload is None:
+            return
+        res = wb_egg_pools.detect_protocol(ACCOUNTS_DIR, payload)
+        if not res.get("ok"):
+            return self._error(400, res.get("error") or "协议检测失败", "invalid_request_error")
+        return self._json(200, res)
+
+    def _route_egg_probe_models(self):
+        """``POST /egg/probe-models``：受限并发（最多 4 并发/20 模型）逐个测活渠道模型。"""
+        payload = self._payload_or_error()
+        if payload is None:
+            return
+        res = wb_egg_pools.probe_models(ACCOUNTS_DIR, payload)
+        if not res.get("ok"):
+            return self._error(400, res.get("error") or "模型测活失败", "invalid_request_error")
+        return self._json(200, res)
+
     def _forward_to_egg_pool(self, path, payload, pool, is_messages_route):
-        """把整条请求原样转给外部鸡蛋池（OpenAI / Anthropic 兼容），不碰账号池。"""
+        """把请求转发给外部渠道（支持多 Key 调度、首字节前 401/402/429 自动切 Key、单渠道隔离 TLS）。"""
         import json as _json
+        pid = str(pool.get("id") or "")
         base = str(pool.get("base_url") or "").rstrip("/")
-        if is_messages_route:
+        proto = str(pool.get("protocol") or "openai").lower()
+        if is_messages_route or proto == "anthropic":
             suffix = "/messages"
-        elif "responses" in path:
+        elif "responses" in path or proto == "openai_responses":
             suffix = "/responses"
         elif "completions" in path:
             suffix = "/chat/completions" if "chat" in path else "/completions"
         else:
             suffix = "/chat/completions"
         url = base + suffix
-        headers = {"Content-Type": "application/json"}
-        if pool.get("api_key"):
-            headers["Authorization"] = "Bearer " + str(pool["api_key"])
-        if is_messages_route:
-            headers["anthropic-version"] = "2023-06-01"
-            if pool.get("api_key"):
-                headers["x-api-key"] = str(pool["api_key"])
         body = _json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(url, data=body, method="POST", headers=headers)
         want_stream = bool(payload.get("stream"))
-        log("egg pool %s: %s -> %s (model=%s, stream=%s)"
-            % (pool.get("id"), path, url, payload.get("model"), want_stream))
-        try:
-            resp = urllib.request.urlopen(req, timeout=EGG_POOL_TIMEOUT_SECONDS)
-        except urllib.error.HTTPError as exc:
+        ctx = wb_egg_pools._ssl_context_for(pool)
+        kp = pool.get("key_policy") if isinstance(pool.get("key_policy"), dict) else {}
+        failover = bool(kp.get("failover_enabled"))
+        max_attempts = max(1, min(3, int(kp.get("max_attempts") or 2))) if failover else 1
+
+        tried_keys = []
+        last_err_code = 502
+        last_err_ctype = "application/json"
+        last_err_body = b""
+        last_exc_msg = ""
+
+        for attempt in range(max_attempts):
+            key_id, api_key = wb_egg_pools.acquire_key(pool, exclude_ids=tried_keys)
+            if key_id is None:
+                if attempt == 0:
+                    return self._error(503, "外部渠道 %s 当前无可用密钥（已停用或全部受限）" % pid)
+                break
+            tried_keys.append(key_id)
+            headers = {"Content-Type": "application/json"}
+            if proto == "anthropic" or is_messages_route:
+                headers["anthropic-version"] = "2023-06-01"
+                if api_key:
+                    headers["x-api-key"] = api_key
+                    headers["Authorization"] = "Bearer " + api_key
+            elif proto == "gemini" and "/openai" not in base.lower():
+                if api_key:
+                    headers["x-goog-api-key"] = api_key
+            else:
+                if api_key:
+                    headers["Authorization"] = "Bearer " + api_key
+
+            req = urllib.request.Request(url, data=body, method="POST", headers=headers)
+            log("egg pool %s[%s]: %s -> %s (model=%s, stream=%s, attempt=%d)"
+                % (pid, key_id, path, url, payload.get("model"), want_stream, attempt + 1))
+            resp = None
             try:
-                err_body = exc.read()
-            except Exception:
-                err_body = b""
-            ctype = "application/json"
-            try:
-                ctype = exc.headers.get("Content-Type") or ctype
-            except Exception:
-                pass
-            self.send_response(exc.code)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(err_body)))
-            self.end_headers()
-            try:
-                self.wfile.write(err_body)
-            except Exception:
-                pass
-            return
-        except Exception as exc:
-            return self._error(502, "鸡蛋池 %s 不可用：%s"
-                               % (pool.get("id"), exc_detail(exc)))
-        else:
+                resp = urllib.request.urlopen(req, timeout=EGG_POOL_TIMEOUT_SECONDS, context=ctx)
+            except urllib.error.HTTPError as exc:
+                wb_egg_pools.release_key(pid, key_id)
+                try:
+                    last_err_body = exc.read()
+                except Exception:
+                    last_err_body = b""
+                last_err_code = exc.code
+                try:
+                    last_err_ctype = exc.headers.get("Content-Type") or "application/json"
+                except Exception:
+                    last_err_ctype = "application/json"
+                ra = 0
+                try:
+                    ra = int(float(exc.headers.get("Retry-After") or 0))
+                except Exception:
+                    ra = 0
+                wb_egg_pools.report_key_result(pid, key_id, False, status=exc.code, error=f"HTTP {exc.code}", retry_after=ra)
+                if failover and exc.code in (401, 402, 429) and (attempt + 1) < max_attempts:
+                    continue
+                self.send_response(last_err_code)
+                self.send_header("Content-Type", last_err_ctype)
+                self.send_header("Content-Length", str(len(last_err_body)))
+                self.end_headers()
+                try:
+                    self.wfile.write(last_err_body)
+                except Exception:
+                    pass
+                return
+            except Exception as exc:
+                wb_egg_pools.release_key(pid, key_id)
+                last_exc_msg = exc_detail(exc)
+                wb_egg_pools.report_key_result(pid, key_id, False, status=0, error=last_exc_msg)
+                if failover and (attempt + 1) < max_attempts:
+                    continue
+                return self._error(502, "外部渠道 %s 不可用：%s" % (pid, last_exc_msg))
+
+            # 成功拿到上游 200：先读首块再向客户端提交响应头（确保流式写出后绝不重放）
             ctype = "text/event-stream" if want_stream else "application/json"
             try:
                 ctype = resp.headers.get("Content-Type") or ctype
             except Exception:
                 pass
-            if want_stream:
-                self.send_response(200)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-                try:
+            try:
+                if want_stream:
+                    first_chunk = resp.read(4096)
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    if first_chunk:
+                        self.wfile.write(first_chunk)
+                        self.wfile.flush()
                     while True:
                         chunk = resp.read(4096)
                         if not chunk:
                             break
                         self.wfile.write(chunk)
                         self.wfile.flush()
-                except Exception as exc:
-                    log("egg pool stream broken: %s" % (exc,))
-                finally:
-                    try:
-                        resp.close()
-                    except Exception:
-                        pass
-                return
-            try:
+                    wb_egg_pools.report_key_result(pid, key_id, True, status=200)
+                    return
                 out = resp.read()
+                wb_egg_pools.report_key_result(pid, key_id, True, status=200)
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                try:
+                    self.wfile.write(out)
+                except Exception:
+                    pass
+                return
+            except Exception as exc:
+                log("egg pool stream broken: %s" % (exc,))
+                return
             finally:
+                wb_egg_pools.release_key(pid, key_id)
                 try:
                     resp.close()
                 except Exception:
                     pass
-            self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(out)))
+
+        if last_err_body:
+            self.send_response(last_err_code)
+            self.send_header("Content-Type", last_err_ctype)
+            self.send_header("Content-Length", str(len(last_err_body)))
             self.end_headers()
             try:
-                self.wfile.write(out)
+                self.wfile.write(last_err_body)
             except Exception:
                 pass
             return
+        return self._error(502, "外部渠道 %s 全部尝试失败：%s" % (pid, last_exc_msg or "无可用密钥"))
 
     def _probe_one_model(self, model, realm, timeout=25):
         """真发一条最小请求测这条模型，并把结论写进台账。
@@ -28167,6 +28246,14 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._route_egg_discover()
+        if path == "/egg/detect-protocol":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._route_egg_detect_protocol()
+        if path == "/egg/probe-models":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._route_egg_probe_models()
         if path == "/settings/save":
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")

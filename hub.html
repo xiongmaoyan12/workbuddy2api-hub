@@ -649,6 +649,45 @@ body.side-mini .side-link{height:36px}
   display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
   padding:7px 10px;border-radius:9px;background:var(--panel);border:1px solid var(--line);font-size:11.5px;
 }
+/* ziro/gpt-6.1-sol x Antigravity: 880px Wide-Drawer Provider Studio */
+.drawer.wide-studio{width:min(880px,100%);transition:width .22s cubic-bezier(.22,1,.36,1)}
+.drawer.wide-studio.is-full{width:min(1260px,98vw)}
+.ps-sec{
+  padding:13px 15px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);
+  display:flex;flex-direction:column;gap:10px;
+}
+.ps-sec-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ps-sec-hd h4{margin:0;font-size:12.5px;font-weight:750;letter-spacing:-.01em}
+.proto-matrix{display:flex;gap:6px;flex-wrap:wrap}
+.pm-badge{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;
+  font-size:11px;background:var(--panel);border:1px solid var(--line);color:var(--fg);
+}
+.pm-badge.ok{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:var(--ok-soft);color:var(--ok)}
+.pm-badge.warn{border-color:color-mix(in srgb,var(--warn) 45%,var(--line));background:var(--warn-soft);color:var(--warn)}
+.pm-badge.bad{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));background:var(--bad-soft);color:var(--bad)}
+.key-pool-list{display:flex;flex-direction:column;gap:8px}
+.pk-card{
+  padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);
+  display:flex;flex-direction:column;gap:8px;
+}
+.pk-card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pk-card-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 90px 100px;gap:8px;align-items:center}
+.mp-grid{display:flex;gap:6px;flex-wrap:wrap;max-height:132px;overflow:auto}
+.mp-chip{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:7px;
+  font:550 11px/1.4 var(--mono);background:var(--panel);border:1px solid var(--line);
+}
+.mp-chip.ok{border-color:color-mix(in srgb,var(--ok) 42%,var(--line));color:var(--ok)}
+.mp-chip.bad{border-color:color-mix(in srgb,var(--bad) 42%,var(--line));color:var(--bad)}
+.tls-warn-box{
+  padding:9px 11px;border-radius:9px;font-size:11.5px;line-height:1.45;
+  background:color-mix(in srgb,var(--warn) 10%,var(--panel));
+  border:1px solid color-mix(in srgb,var(--warn) 34%,var(--line));color:var(--fg);
+}
+@media (max-width:720px){
+  .pk-card-grid{grid-template-columns:1fr 1fr}
+}
 .sortable{cursor:pointer;user-select:none}
 .sortable:hover{color:var(--accent)}
 .log-line{padding:2px 0;border-bottom:1px dashed color-mix(in srgb,var(--line) 55%,transparent);word-break:break-word}
@@ -1765,33 +1804,94 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   </div>
 </div>
 
-<!-- 弹窗：新增 / 编辑聚合渠道 -->
-<div class="modal-mask" id="modalProv" hidden>
-  <div class="modal" role="dialog" aria-modal="true" style="width:min(540px,100%)">
-    <div class="modal-hd"><h3 id="provModalTitle">新增上游渠道</h3><button type="button" class="btn sm" data-close="modalProv">×</button></div>
-    <div class="modal-bd">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div class="field"><label for="pvName">渠道名称</label><input class="input" id="pvName" placeholder="例如：DeepSeek 官方"></div>
-        <div class="field"><label for="pvId">渠道标识 ID（英文）</label><input class="input mono" id="pvId" placeholder="例如：deepseek"></div>
+<!-- 宽幅右侧抽屉：供应商工作室（多协议检测 + 多密钥轮换池 + 逐模型测活 + 单渠道 TLS 隔离） -->
+<div class="drawer-mask" id="provDrawer" hidden>
+  <div class="drawer wide-studio" id="provDrawerBox" role="dialog" aria-modal="true" aria-label="供应商工作室">
+    <div class="drawer-hd">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0">
+        <div id="pvAva"></div>
+        <div style="min-width:0">
+          <div style="font-size:15.5px;font-weight:750;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="provModalTitle">新增上游渠道</div>
+          <div class="muted" style="font-size:11px" id="pvSubHint">支持四协议自动检测、多密钥轮换池、逐模型测活与单渠道 TLS 隔离</div>
+        </div>
       </div>
-      <div class="field"><label for="pvBase">Base URL（通常以 /v1 结尾）</label><input class="input mono" id="pvBase" placeholder="https://api.deepseek.com/v1"></div>
-      <div style="display:grid;grid-template-columns:1fr 130px 130px;gap:10px">
-        <div class="field"><label for="pvKey">上游 API Key（本机模型可留空）</label><input type="password" class="input mono" id="pvKey" placeholder="sk-..."></div>
-        <div class="field"><label for="pvProto">协议</label><select class="select" id="pvProto"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option></select></div>
-        <div class="field"><label for="pvPrefix">路由前缀（推荐）</label><input class="input mono" id="pvPrefix" placeholder="例如：ds/"></div>
-      </div>
-      <div class="field">
-        <label for="pvModels">模型列表（逗号或换行分隔；填了前缀时即使留空也可直接用 <span class="mono">前缀+任意模型名</span> 调用）</label>
-        <textarea class="textarea" id="pvModels" style="min-height:76px" placeholder="deepseek-chat, deepseek-reasoner"></textarea>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <input class="input" id="pvNote" placeholder="备注（可选）" style="flex:1">
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="pvEnabled" checked> 启用此渠道</label>
+      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer"><input type="checkbox" class="toggle" id="pvEnabled" checked> 启用</label>
+        <button type="button" class="btn sm" id="btnProvExpand" title="展开为全屏工作区 / 恢复抽屉">展开</button>
+        <button type="button" class="btn sm" id="btnCloseProvDrawer">×</button>
       </div>
     </div>
-    <div class="modal-ft">
-      <button type="button" class="btn" data-close="modalProv">取消</button>
-      <button type="button" class="btn primary" id="btnSaveProv">保存渠道</button>
+    <div class="drawer-bd" style="display:flex;flex-direction:column;gap:12px">
+      <div class="ps-sec">
+        <div class="ps-sec-hd"><h4>基本信息</h4><span class="muted" style="font-size:11px">客户端按「前缀+模型名」或精确模型名路由</span></div>
+        <div style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,.8fr);gap:10px">
+          <div class="field"><label for="pvName">渠道名称</label><input class="input" id="pvName" placeholder="例如：ziro / DeepSeek 官方"></div>
+          <div class="field"><label for="pvPrefix">路由前缀（推荐）</label><input class="input mono" id="pvPrefix" placeholder="例如：ziro/"></div>
+          <div class="field"><label for="pvId">渠道标识 ID</label><input class="input mono" id="pvId" placeholder="例如：ziro"></div>
+        </div>
+        <div class="field"><label for="pvBase">Base URL（通常以 /v1 结尾）</label><input class="input mono" id="pvBase" placeholder="https://api.example.com/v1"></div>
+      </div>
+
+      <div class="ps-sec">
+        <div class="ps-sec-hd">
+          <h4>协议与自动检测</h4>
+          <div class="seg" id="pvProtoSeg" role="group" aria-label="上游协议选择">
+            <button type="button" data-proto="openai" class="active">OpenAI 兼容</button>
+            <button type="button" data-proto="openai_responses">OpenAI Responses</button>
+            <button type="button" data-proto="anthropic">Anthropic 兼容</button>
+            <button type="button" data-proto="gemini">Gemini 兼容</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="btn sm" id="btnDetectProto">检测协议</button>
+          <input class="input mono" id="pvDetectModel" placeholder="试用的模型（可选，留空做轻量目录/结构探针）" style="flex:1;min-width:200px">
+        </div>
+        <div class="proto-matrix" id="pvProtoMatrix" hidden></div>
+      </div>
+
+      <div class="ps-sec">
+        <div class="ps-sec-hd">
+          <h4>多密钥轮换池（服务端脱敏保管，留空即保留原密钥）</h4>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <select class="select" id="pvKeyStrat" title="多密钥调度策略">
+              <option value="primary">主密钥优先</option>
+              <option value="round_robin">轮询分摊</option>
+              <option value="least_busy">低并发优先</option>
+            </select>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer" title="仅在首字节写出前对 401/402/429 自动切换备用密钥"><input type="checkbox" id="pvFailover"> 自动故障切 Key</label>
+            <button type="button" class="btn sm primary" id="btnAddProvKey">+ 添加另一个密钥</button>
+          </div>
+        </div>
+        <div class="key-pool-list" id="pvKeysList"></div>
+      </div>
+
+      <div class="ps-sec">
+        <div class="ps-sec-hd">
+          <h4>模型清单与逐个测活</h4>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn sm" id="btnPvFetchModels">拉取并合并模型</button>
+            <button type="button" class="btn sm" id="btnPvProbeModels">逐个检测已选模型</button>
+          </div>
+        </div>
+        <textarea class="textarea mono" id="pvModels" style="min-height:70px" placeholder="deepseek-chat, deepseek-reasoner（填了前缀时即使留空也可直接用 前缀+任意模型名 调用）"></textarea>
+        <div class="mp-grid" id="pvProbeResults" hidden></div>
+      </div>
+
+      <div class="ps-sec">
+        <div class="ps-sec-hd"><h4>连接安全与备注</h4></div>
+        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer">
+          <input type="checkbox" id="pvInsecureTls"> <b>不校验它的证书（仅作用于当前渠道，不影响全局 SSL 校验）</b>
+        </label>
+        <div class="tls-warn-box" id="pvTlsWarn" hidden>
+          安全提示：开启后将跳过该渠道的服务器证书及主机名校验。连接仍使用 TLS 加密但无法确认服务端身份，请仅在你信任的自签内网服务或受控中转上开启。
+        </div>
+        <input class="input" id="pvNote" placeholder="渠道备注（可选）">
+      </div>
+    </div>
+    <div class="drawer-ft">
+      <span class="muted" style="font-size:11.5px;margin-right:auto" id="pvSaveHint">修改完成后点击右侧保存生效</span>
+      <button type="button" class="btn sm" id="btnCancelProvDrawer">取消</button>
+      <button type="button" class="btn sm primary" id="btnSaveProv">保存渠道</button>
     </div>
   </div>
 </div>
@@ -3895,10 +3995,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           '<input type="checkbox" class="toggle" data-ptoggle="' + idx + '"' + (p.enabled !== false ? ' checked' : '') + '>' +
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-          '<span class="badge accent">' + esc((p.protocol || 'openai').toUpperCase()) + '</span>' +
+          '<span class="badge accent">' + esc(({openai:'OPENAI 兼容',openai_responses:'RESPONSES',anthropic:'ANTHROPIC',gemini:'GEMINI'}[p.protocol] || (p.protocol || 'openai').toUpperCase())) + '</span>' +
           (pfx ? '<span class="badge ok mono">前缀 ' + esc(pfx) + '*</span>' : '<span class="badge">精确模型匹配</span>') +
           latBadge +
-          '<span class="badge">' + (p.api_key ? '已配 Key' : '无 Key') + '</span>' +
+          (p.insecure_tls ? '<span class="badge warn" title="此渠道已跳过 SSL 证书校验">TLS 未校验</span>' : '') +
+          '<span class="badge">' + (Array.isArray(p.keys) && p.keys.length ? (p.keys.length + ' 把 Key' + (p.key_policy && p.key_policy.failover_enabled ? ' · 切Key' : '')) : (p.has_api_key || p.api_key ? '已配 Key' : '无 Key')) + '</span>' +
           '<span class="badge">' + models.length + ' 模型</span>' +
         '</div>' +
         (chips ? '<div class="prov-models">' + chips + '</div>' : '<div class="muted" style="font-size:11.5px">' + (pfx ? ('任意模型加上前缀 <b class="mono">' + esc(pfx) + '</b> 即可直接转发') : '点击下方「拉取并测通」自动获取模型') + '</div>') +
@@ -4055,20 +4156,115 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     out.innerHTML = evaluateRouteContract(raw, keyId, capReq).html;
   }
 
+  let PROV_DRAFT_KEYS = [];
+  let PROV_DRAFT_PROTO = 'openai';
+
+  function setProvProtoUi(proto){
+    const valid = ['openai','openai_responses','anthropic','gemini'];
+    PROV_DRAFT_PROTO = valid.includes(proto) ? proto : 'openai';
+    document.querySelectorAll('#pvProtoSeg button').forEach(b => b.classList.toggle('active', b.dataset.proto === PROV_DRAFT_PROTO));
+  }
+
+  function renderProvKeysDraft(){
+    const box = $('pvKeysList');
+    if(!box) return;
+    if(!PROV_DRAFT_KEYS.length){
+      box.innerHTML = '<div class="muted" style="font-size:12px;padding:6px 2px">当前为匿名/无密钥渠道（适用于本机 Ollama / LM Studio）；如需鉴权请点右上角「+ 添加另一个密钥」。</div>';
+      return;
+    }
+    box.innerHTML = PROV_DRAFT_KEYS.map((k, idx) => {
+      const rt = k.runtime || {};
+      const cd = Number(rt.cooldown_left_s || 0);
+      const inf = Number(rt.in_flight || 0);
+      const clim = Number(k.concurrency_limit || 0);
+      const stBdg = k.enabled === false ? '<span class="badge">已停用</span>'
+        : (cd > 0 ? '<span class="badge warn">冷却 ' + cd + 's</span>'
+           : (rt.last_ok === false ? '<span class="badge bad" title="' + esc(rt.last_error || '') + '">最近失败</span>' : '<span class="badge ok">健康</span>'));
+      const infTxt = '在途 ' + inf + (clim > 0 ? ('/' + clim) : '/∞');
+      return '<div class="pk-card" data-pkidx="' + idx + '">' +
+        '<div class="pk-card-hd">' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+            '<b class="mono" style="font-size:12px">' + esc(k.masked_api_key || (k.api_key ? '待保存新密钥' : '未填密钥')) + '</b>' +
+            stBdg +
+            '<span class="badge mono">' + esc(infTxt) + '</span>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+            '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer"><input type="checkbox" data-pkf="enabled"' + (k.enabled !== false ? ' checked' : '') + '> 启用</label>' +
+            '<button type="button" class="btn sm danger" data-pkdel="' + idx + '">移除</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="pk-card-grid">' +
+          '<input type="password" class="input mono" data-pkf="api_key" value="' + esc(k.api_key || '') + '" placeholder="' + (k.has_api_key ? '已配置；留空保持原密钥' : '粘贴新 API Key (sk-...)') + '">' +
+          '<input class="input" data-pkf="note" value="' + esc(k.note || '') + '" placeholder="备注（如：主号/备用）">' +
+          '<input type="number" min="0" class="input num" data-pkf="concurrency_limit" value="' + esc(k.concurrency_limit || 0) + '" title="并发上限（0 = 不限）" placeholder="并发 0">' +
+          '<input type="number" min="0" step="0.1" class="input num" data-pkf="budget_soft" value="' + esc(k.budget_soft || 0) + '" title="月软预算提醒（0 = 不限）" placeholder="软预算">' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderProvProbeChips(probesMap){
+    const box = $('pvProbeResults');
+    if(!box) return;
+    const entries = Object.entries(probesMap || {});
+    if(!entries.length){ box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = entries.map(([m, r]) =>
+      '<span class="mp-chip ' + (r.ok ? 'ok' : 'bad') + '" title="' + esc(r.error || ('HTTP ' + (r.status || 200))) + '">' +
+        (r.ok ? '✓' : '✕') + ' ' + esc(m) + ' · ' + (r.ok ? (r.latency_ms + 'ms') : ('HTTP ' + (r.status || 'ERR'))) +
+      '</span>'
+    ).join('');
+  }
+
   function openProvModal(preset, editIdx){
     STATE.editProvIdx = editIdx == null ? -1 : editIdx;
-    const p = preset || {id:'', name:'', base_url:'', api_key:'', protocol:'openai', prefix:'', models:[], enabled:true, note:''};
-    $('provModalTitle').textContent = STATE.editProvIdx >= 0 ? ('编辑渠道：' + (p.name || p.id)) : '新增上游渠道';
+    const p = preset || {id:'', name:'', base_url:'', protocol:'openai', prefix:'', models:[], enabled:true, note:'', insecure_tls:false, keys:[]};
+    $('provModalTitle').textContent = STATE.editProvIdx >= 0 ? ('编辑供应商：' + (p.name || p.id)) : '新增上游供应商';
+    if($('pvAva')) $('pvAva').innerHTML = provAvatar(p);
     $('pvId').value = p.id || '';
     $('pvName').value = p.name || '';
     $('pvBase').value = p.base_url || '';
-    $('pvKey').value = p.api_key || '';
-    $('pvProto').value = p.protocol === 'anthropic' ? 'anthropic' : 'openai';
     $('pvPrefix').value = p.prefix || '';
     $('pvModels').value = (p.models || []).join(', ');
     $('pvNote').value = p.note || '';
     $('pvEnabled').checked = p.enabled !== false;
-    $('modalProv').hidden = false;
+    $('pvInsecureTls').checked = !!p.insecure_tls;
+    if($('pvTlsWarn')) $('pvTlsWarn').hidden = !p.insecure_tls;
+    const kp = p.key_policy || {};
+    if($('pvKeyStrat')) $('pvKeyStrat').value = kp.strategy || 'primary';
+    if($('pvFailover')) $('pvFailover').checked = !!kp.failover_enabled;
+    setProvProtoUi(p.protocol || 'openai');
+    if($('pvDetectModel')) $('pvDetectModel').value = (p.models && p.models[0]) || '';
+    if($('pvProtoMatrix')){ $('pvProtoMatrix').hidden = true; $('pvProtoMatrix').innerHTML = ''; }
+
+    if(Array.isArray(p.keys) && p.keys.length){
+      PROV_DRAFT_KEYS = p.keys.map(k => ({
+        id: k.id || 'k_1',
+        api_key: '',
+        has_api_key: !!k.has_api_key,
+        masked_api_key: k.masked_api_key || '',
+        note: k.note || '',
+        enabled: k.enabled !== false,
+        concurrency_limit: Number(k.concurrency_limit || 0),
+        budget_soft: Number(k.budget_soft || 0),
+        runtime: k.runtime || {},
+      }));
+    } else if(p.has_api_key || p.api_key){
+      PROV_DRAFT_KEYS = [{
+        id: 'k_legacy', api_key: '', has_api_key: true,
+        masked_api_key: p.masked_api_key || '已配置',
+        note: '默认密钥', enabled: true, concurrency_limit: 0, budget_soft: 0, runtime: {},
+      }];
+    } else {
+      PROV_DRAFT_KEYS = STATE.editProvIdx < 0
+        ? [{id: 'k_1', api_key: '', has_api_key: false, masked_api_key: '', note: '主密钥', enabled: true, concurrency_limit: 0, budget_soft: 0, runtime: {}}]
+        : [];
+    }
+    renderProvKeysDraft();
+    renderProvProbeChips(p.model_probes || {});
+    $('provDrawerBox').classList.remove('is-full');
+    if($('btnProvExpand')) $('btnProvExpand').textContent = '展开';
+    $('provDrawer').hidden = false;
   }
 
   async function saveProvidersList(nextList, okMsg){
@@ -4077,7 +4273,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       STATE.providers = r.pools || nextList;
       renderProviders();
       toast(okMsg || '渠道已保存', 'ok');
-    } catch(e){ toast('保存失败：' + e.message, 'bad'); }
+      return true;
+    } catch(e){
+      toast('保存失败：' + e.message, 'bad');
+      return false;
+    }
   }
 
   function renderModels(){
@@ -5290,16 +5490,140 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const tpl = PROVIDER_PRESETS[Number(b.dataset.preset)];
       if(tpl) openProvModal(Object.assign({}, tpl), -1);
     };
+    if($('btnCloseProvDrawer')) $('btnCloseProvDrawer').onclick = () => { $('provDrawer').hidden = true; };
+    if($('btnCancelProvDrawer')) $('btnCancelProvDrawer').onclick = () => { $('provDrawer').hidden = true; };
+    if($('provDrawer')) $('provDrawer').addEventListener('click', e => { if(e.target === $('provDrawer')) $('provDrawer').hidden = true; });
+    if($('btnProvExpand')) $('btnProvExpand').onclick = () => {
+      const full = $('provDrawerBox').classList.toggle('is-full');
+      $('btnProvExpand').textContent = full ? '收起' : '展开';
+    };
+    if($('pvProtoSeg')) $('pvProtoSeg').onclick = e => {
+      const b = e.target.closest('button[data-proto]');
+      if(b) setProvProtoUi(b.dataset.proto);
+    };
+    if($('pvInsecureTls')) $('pvInsecureTls').onchange = () => {
+      if($('pvTlsWarn')) $('pvTlsWarn').hidden = !$('pvInsecureTls').checked;
+    };
+    if($('btnAddProvKey')) $('btnAddProvKey').onclick = () => {
+      const nextId = 'k_' + (Date.now().toString(36).slice(-4)) + '_' + (PROV_DRAFT_KEYS.length + 1);
+      PROV_DRAFT_KEYS.push({id: nextId, api_key: '', has_api_key: false, masked_api_key: '', note: '备用密钥', enabled: true, concurrency_limit: 0, budget_soft: 0, runtime: {}});
+      renderProvKeysDraft();
+    };
+    if($('pvKeysList')){
+      $('pvKeysList').addEventListener('input', e => {
+        const card = e.target.closest('.pk-card');
+        if(!card) return;
+        const item = PROV_DRAFT_KEYS[Number(card.dataset.pkidx)];
+        const f = e.target.dataset.pkf;
+        if(!item || !f) return;
+        if(f === 'concurrency_limit') item[f] = Math.max(0, parseInt(e.target.value || '0', 10) || 0);
+        else if(f === 'budget_soft') item[f] = Math.max(0, Number(e.target.value || '0') || 0);
+        else item[f] = e.target.value;
+      });
+      $('pvKeysList').addEventListener('change', e => {
+        const card = e.target.closest('.pk-card');
+        if(!card) return;
+        const item = PROV_DRAFT_KEYS[Number(card.dataset.pkidx)];
+        if(item && e.target.dataset.pkf === 'enabled') item.enabled = e.target.checked;
+      });
+      $('pvKeysList').addEventListener('click', e => {
+        const dl = e.target.closest('button[data-pkdel]');
+        if(!dl) return;
+        PROV_DRAFT_KEYS.splice(Number(dl.dataset.pkdel), 1);
+        renderProvKeysDraft();
+      });
+    }
+    if($('btnDetectProto')) $('btnDetectProto').onclick = async () => {
+      const base_url = ($('pvBase').value || '').trim();
+      if(!base_url){ toast('请先填写 Base URL', 'warn'); return; }
+      const btn = $('btnDetectProto');
+      btn.disabled = true; btn.textContent = '检测中…';
+      try {
+        const firstK = PROV_DRAFT_KEYS.find(k => k.enabled !== false) || PROV_DRAFT_KEYS[0] || {};
+        const r = await apiPost('/egg/detect-protocol', {
+          base_url,
+          api_key: (firstK.api_key || '').trim(),
+          pool_id: ($('pvId').value || '').trim(),
+          key_id: firstK.id || '',
+          insecure_tls: $('pvInsecureTls').checked,
+          test_model: ($('pvDetectModel').value || '').trim(),
+        });
+        const mat = r.matrix || [];
+        const box = $('pvProtoMatrix');
+        if(box){
+          box.hidden = false;
+          const lblMap = {openai:'OpenAI 兼容',openai_responses:'Responses',anthropic:'Anthropic',gemini:'Gemini'};
+          const vMap = {verified:['ok','已验证'],likely:['ok','疑似支持'],auth_failed:['warn','鉴权失败'],unsupported:['bad','不支持'],unknown:['','无法确认']};
+          box.innerHTML = mat.map(x => {
+            const [cls, txt] = vMap[x.verdict] || ['','未知'];
+            return '<span class="pm-badge ' + cls + '" title="' + esc(x.detail || '') + '"><b>' + esc(lblMap[x.protocol] || x.protocol) + '</b> · ' + esc(txt) + (x.latency_ms ? (' ' + x.latency_ms + 'ms') : '') + '</span>';
+          }).join('');
+        }
+        if(r.recommended_protocol) setProvProtoUi(r.recommended_protocol);
+        toast('协议检测完成，推荐：' + (r.recommended_protocol || 'openai'), 'ok');
+      } catch(e){ toast('协议检测失败：' + e.message, 'bad'); }
+      finally { btn.disabled = false; btn.textContent = '检测协议'; }
+    };
+    if($('btnPvFetchModels')) $('btnPvFetchModels').onclick = async () => {
+      const id = ($('pvId').value || '').trim();
+      if(!id || STATE.editProvIdx < 0){ toast('请先保存该渠道后再拉取模型列表', 'warn'); return; }
+      const btn = $('btnPvFetchModels');
+      btn.disabled = true; btn.textContent = '拉取中…';
+      try {
+        const r = await apiPost('/egg/test', {id});
+        const hit = (r.results || [])[0];
+        if(!hit || !hit.ok) throw new Error((hit && hit.error) || '拉取失败');
+        const cur = $('pvModels').value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+        const merged = Array.from(new Set(cur.concat(hit.models || [])));
+        const added = merged.length - cur.length;
+        $('pvModels').value = merged.join(', ');
+        toast('拉取成功（' + (hit.latency_ms || 0) + 'ms）：合并新增 ' + added + ' 个模型，共 ' + merged.length + ' 个', 'ok');
+      } catch(e){ toast('拉取失败：' + e.message, 'bad'); }
+      finally { btn.disabled = false; btn.textContent = '拉取并合并模型'; }
+    };
+    if($('btnPvProbeModels')) $('btnPvProbeModels').onclick = async () => {
+      const id = ($('pvId').value || '').trim();
+      const models = $('pvModels').value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+      if(!id || STATE.editProvIdx < 0){ toast('请先保存该渠道后再逐个测活模型', 'warn'); return; }
+      if(!models.length){ toast('请先填写或拉取要检测的模型', 'warn'); return; }
+      const btn = $('btnPvProbeModels');
+      btn.disabled = true; btn.textContent = '逐个检测中…';
+      try {
+        const r = await apiPost('/egg/probe-models', {pool_id: id, models: models.slice(0, 20)});
+        const map = {};
+        (r.results || []).forEach(x => { map[x.model] = x; });
+        renderProvProbeChips(map);
+        toast('逐模型测活完成：' + (r.passed || 0) + ' / ' + (r.tested || 0) + ' 个通过', (r.passed || 0) ? 'ok' : 'warn');
+      } catch(e){ toast('模型测活失败：' + e.message, 'bad'); }
+      finally { btn.disabled = false; btn.textContent = '逐个检测已选模型'; }
+    };
     $('btnSaveProv').onclick = async () => {
       const id = $('pvId').value.trim();
       const base_url = $('pvBase').value.trim().replace(/\/+$/, '');
       if(!id || !base_url){ toast('请填写渠道标识 ID 和 Base URL', 'warn'); return; }
       const models = $('pvModels').value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+      const keysPayload = PROV_DRAFT_KEYS
+        .filter(k => k.has_api_key || (k.api_key || '').trim())
+        .map(k => ({
+          id: k.id,
+          api_key: (k.api_key || '').trim(),
+          note: (k.note || '').trim(),
+          enabled: k.enabled !== false,
+          concurrency_limit: Number(k.concurrency_limit || 0),
+          budget_soft: Number(k.budget_soft || 0),
+        }));
       const entry = {
         id, name: $('pvName').value.trim() || id, base_url,
-        api_key: $('pvKey').value.trim(), protocol: $('pvProto').value,
+        protocol: PROV_DRAFT_PROTO,
         prefix: $('pvPrefix').value.trim(), models,
         enabled: $('pvEnabled').checked, note: $('pvNote').value.trim(),
+        insecure_tls: $('pvInsecureTls').checked,
+        key_policy: {
+          strategy: ($('pvKeyStrat') && $('pvKeyStrat').value) || 'primary',
+          failover_enabled: !!($('pvFailover') && $('pvFailover').checked),
+          max_attempts: 2,
+        },
+        keys: keysPayload,
       };
       const next = STATE.providers.slice();
       if(STATE.editProvIdx >= 0) next[STATE.editProvIdx] = entry;
@@ -5307,8 +5631,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         const dup = next.findIndex(x => x.id === id);
         if(dup >= 0) next[dup] = entry; else next.push(entry);
       }
-      await saveProvidersList(next, '渠道「' + entry.name + '」已保存');
-      $('modalProv').hidden = true;
+      const ok = await saveProvidersList(next, '渠道「' + entry.name + '」已保存');
+      if(ok) $('provDrawer').hidden = true;
     };
     $('btnTestAllProv').onclick = async () => {
       if(!STATE.providers.length){ toast('暂无可测试的渠道', 'warn'); return; }
