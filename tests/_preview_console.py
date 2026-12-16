@@ -376,6 +376,110 @@ def payload(path, query, active, selected_models=None):
         return {"object": "list", "data": list(models.values()), "catalog": {"source": "synthetic-preview"}}
     if path == "/usage/recent":
         return recent(query)
+    if path == "/admin/control-plane":
+        return {
+            "config_revision": 12,
+            "recovery": {"ok": True, "error": None, "has_pending_journal": False},
+            "journeys_buffered": 2,
+            "active_tasks": 0,
+            "capabilities": {
+                "revisions": True,
+                "rollback_preview": True,
+                "high_risk_428": True,
+                "async_probe_tasks": True,
+                "request_journeys": True,
+            },
+            "server_time": "2026-12-16T13:00:00.000Z",
+        }
+    if path == "/admin/revisions":
+        return {
+            "current_revision": 12,
+            "next_cursor": None,
+            "revisions": [
+                {
+                    "revision": 12,
+                    "parent_revision": 11,
+                    "scope": "egg_pools",
+                    "at": "2026-12-16T12:40:00.000Z",
+                    "source": "egg_save",
+                    "reason": "更新外部渠道多密钥轮换策略",
+                    "risk_actions": [],
+                    "rollback_from": None,
+                    "diff_summary": ["更新渠道 Demo OpenAI Pool (strategy: primary → round_robin, keys: 1 → 2)"],
+                },
+                {
+                    "revision": 11,
+                    "parent_revision": 10,
+                    "scope": "settings",
+                    "at": "2026-12-16T11:15:00.000Z",
+                    "source": "settings_save",
+                    "reason": "切换默认出口为国内版",
+                    "risk_actions": [],
+                    "rollback_from": None,
+                    "diff_summary": ["default_realm: intl → cn"],
+                },
+            ],
+        }
+    if path == "/admin/tasks":
+        return {
+            "current_revision": 12,
+            "tasks": [
+                {
+                    "id": "prb_demo_001",
+                    "kind": "probe_models",
+                    "status": "completed",
+                    "pool_id": "deepseek",
+                    "pool_name": "DeepSeek 官方",
+                    "config_revision": 11,
+                    "current_revision": 12,
+                    "stale_for_current_config": True,
+                    "created_at": "2026-12-16T12:20:00.000Z",
+                    "finished_at": "2026-12-16T12:20:03.000Z",
+                    "total": 2,
+                    "completed": 2,
+                    "ok_count": 2,
+                    "fail_count": 0,
+                    "models": ["preview-fast", "preview-pro"],
+                    "results": [
+                        {"model": "preview-fast", "ok": True, "status": 200, "latency_ms": 218, "error": ""},
+                        {"model": "preview-pro", "ok": True, "status": 200, "latency_ms": 486, "error": ""},
+                    ],
+                    "error": "",
+                }
+            ],
+        }
+    if path == "/admin/journeys":
+        return {
+            "buffered": 2,
+            "journeys": [
+                {
+                    "request_id": "gw_demo_0001",
+                    "started_at": "2026-12-16T12:55:00.000Z",
+                    "finished_at": "2026-12-16T12:55:01.420Z",
+                    "config_revision": 12,
+                    "route": {"protocol": "openai", "model": "preview-pro", "provider_id": "demo-openai"},
+                    "outcome": {"status": 200, "state": "ok", "latency_ms": 1420, "ttft_ms": 410, "error_summary": ""},
+                    "event_count": 5,
+                }
+            ],
+        }
+    if path.startswith("/admin/journeys/"):
+        rid = path[len("/admin/journeys/"):].strip("/") or "gw_demo_0001"
+        return {
+            "request_id": rid,
+            "started_at": "2026-12-16T12:55:00.000Z",
+            "finished_at": "2026-12-16T12:55:01.420Z",
+            "config_revision": 12,
+            "route": {"protocol": "openai", "model": "preview-pro", "provider_id": "demo-openai", "path": "/v1/chat/completions"},
+            "outcome": {"status": 200, "state": "ok", "latency_ms": 1420, "ttft_ms": 410, "error_summary": ""},
+            "events": [
+                {"seq": 1, "phase": "ingress", "at": "2026-12-16T12:55:00.000Z", "latency_ms": 0, "outcome": "received"},
+                {"seq": 2, "phase": "route_decision", "at": "2026-12-16T12:55:00.004Z", "provider_id": "demo-openai", "outcome": "external_pool", "latency_ms": 4},
+                {"seq": 3, "phase": "upstream_attempt", "at": "2026-12-16T12:55:00.210Z", "provider_id": "demo-openai", "key_id": "k_primary", "status": 429, "outcome": "retryable_failover", "latency_ms": 206, "error_summary": "HTTP 429 rate limited"},
+                {"seq": 4, "phase": "first_byte", "at": "2026-12-16T12:55:00.410Z", "provider_id": "demo-openai", "key_id": "k_backup", "status": 200, "outcome": "streaming", "latency_ms": 410},
+                {"seq": 5, "phase": "complete", "at": "2026-12-16T12:55:01.420Z", "status": 200, "outcome": "ok", "latency_ms": 1420},
+            ],
+        }
     if path not in ("/usage", "/usage/perf", "/usage/by-account", "/usage/analytics", "/usage/timeseries"):
         raise KeyError(path)
     rows = select_rows(query, ranged=True)

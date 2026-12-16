@@ -88,6 +88,7 @@ import wb_settings
 import wb_modelhealth
 import wb_nettools
 import wb_egg_pools
+import wb_control_plane
 import wb_local
 import wb_webprompts
 import wb_tiers
@@ -21773,6 +21774,9 @@ class Handler(BaseHTTPRequestHandler):
         # Body-tracking state must also start clean for every request, otherwise
         # a later drain would skip a body that has not been read yet.
         self._body_consumed = False
+        # 服务端生成的唯一高熵请求 ID（永不采信客户端伪造头）
+        self._wb_request_id = wb_control_plane.generate_request_id()
+        self._wb_req_id_sent = False
         try:
             self.raw_requestline = self.rfile.readline(self.max_request_line + 1)
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
@@ -21838,6 +21842,24 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
         log(fmt % args)
+    def end_headers(self):
+        rid = getattr(self, "_wb_request_id", None)
+        if rid and not getattr(self, "_wb_req_id_sent", False):
+            self._wb_req_id_sent = True
+            try:
+                self.send_header("X-WB-Request-Id", rid)
+            except Exception:
+                pass
+        return super().end_headers()
+
+    def _cp(self):
+        return wb_control_plane.get_control_plane(ACCOUNTS_DIR)
+
+    def _cp_error(self, exc):
+        if isinstance(exc, wb_control_plane.ControlPlaneError):
+            return self._json(exc.status_code, exc.to_payload())
+        return self._json(500, {"error": {"code": "internal_error", "message": exc_detail(exc)}})
+
     def _json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -22699,6 +22721,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"slots": proxy_slots_view()})
         if path == "/logs":
             return self._get_logs(query)
+        if path.startswith("/admin/"):
+            return self._route_admin_get(path, query)
         if path == "/logs/export":
             return self._get_logs_export()
         if path == "/settings/reveal":
@@ -22979,15 +23003,34 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, wb_egg_pools.load_public(ACCOUNTS_DIR))
 
     def _route_egg_save(self):
-        """``POST /egg/save``：按 (pool.id, key.id) 安全合并密钥并原子保存。"""
+        """``POST /egg/save``：按 (pool.id, key.id) 安全合并密钥，并经控制面 WAL 事务与高风险 428 门禁保存。"""
         payload = self._payload_or_error()
         if payload is None:
             return
+        cp = self._cp()
+        base_rev = payload.get("base_revision")
+        confirm_pid = str(payload.get("confirm_preview_id") or "").strip()
+        reason = str(payload.get("reason") or "save egg pools").strip()
         try:
-            saved = wb_egg_pools.save(ACCOUNTS_DIR, payload)
+            tx = cp.revisions.execute_atomic_write(
+                "egg_pools",
+                read_current_fn=lambda: wb_egg_pools.load(ACCOUNTS_DIR),
+                apply_fn=lambda: wb_egg_pools.save(ACCOUNTS_DIR, payload),
+                proposed_raw=payload,
+                base_revision=base_rev,
+                confirm_preview_id=confirm_pid,
+                reason=reason,
+                source="egg_save",
+            )
+        except wb_control_plane.ControlPlaneError as exc:
+            return self._cp_error(exc)
         except Exception as exc:
             return self._error(500, "写入外部渠道失败：%s" % exc_detail(exc))
-        log("egg pools saved: %d (rev=%s)" % (len(saved["pools"]), saved.get("revision")))
+        saved = dict(tx["apply_result"] or {})
+        saved["config_revision"] = tx["revision"]
+        log("egg pools saved: %d (rev=%s, cp_rev=%s) [req=%s]" % (
+            len(saved.get("pools") or []), saved.get("revision"), tx["revision"],
+            getattr(self, "_wb_request_id", "")))
         return self._json(200, saved)
 
     def _route_egg_test(self):
@@ -23055,12 +23098,208 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, res.get("error") or "模型测活失败", "invalid_request_error")
         return self._json(200, res)
 
+    def _route_admin_get(self, path, query):
+        """控制面只读路由（严格要求面板会话认证，拒绝普通 API Key）。"""
+        if not self._panel_ok():
+            return self._json(401, {"error": {"code": "unauthorized", "message": "panel password required"}})
+        cp = self._cp()
+        if path == "/admin/control-plane":
+            return self._json(200, cp.summary())
+        if path == "/admin/revisions":
+            try:
+                limit = int((query.get("limit") or ["50"])[0])
+            except (ValueError, TypeError):
+                limit = 50
+            cursor = (query.get("cursor") or [None])[0]
+            try:
+                return self._json(200, cp.revisions.list_revisions(limit=limit, cursor=cursor))
+            except wb_control_plane.ControlPlaneError as exc:
+                return self._cp_error(exc)
+        if path == "/admin/tasks":
+            kind = (query.get("kind") or [""])[0]
+            try:
+                limit = int((query.get("limit") or ["50"])[0])
+            except (ValueError, TypeError):
+                limit = 50
+            return self._json(200, {
+                "current_revision": cp.revisions.current_revision(),
+                "tasks": cp.tasks.list_tasks(kind=kind, limit=limit),
+            })
+        if path.startswith("/admin/tasks/"):
+            tid = path[len("/admin/tasks/"):].strip("/")
+            task = cp.tasks.get_task(tid)
+            if not task:
+                return self._json(404, {"error": {"code": "task_not_found", "message": "探测任务不存在"}})
+            return self._json(200, task)
+        if path == "/admin/journeys":
+            try:
+                limit = int((query.get("limit") or ["50"])[0])
+            except (ValueError, TypeError):
+                limit = 50
+            return self._json(200, {
+                "journeys": cp.journeys.list_recent(limit=limit),
+                "buffered": cp.journeys.count(),
+            })
+        if path.startswith("/admin/journeys/"):
+            rid = path[len("/admin/journeys/"):].strip("/")
+            j = cp.journeys.get(rid)
+            if not j:
+                return self._json(404, {"error": {"code": "journey_not_found", "message": "该请求旅程不在近期内存缓冲中"}})
+            return self._json(200, j)
+        return self._json(404, {"error": {"code": "not_found", "message": "unknown admin route"}})
+
+    def _route_admin_post(self, path):
+        """控制面写入与任务路由（严格要求面板会话认证）。"""
+        if not self._panel_ok():
+            return self._json(401, {"error": {"code": "unauthorized", "message": "panel password required"}})
+        cp = self._cp()
+        if path == "/admin/tasks/probe-models":
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            pool_id = str(payload.get("pool_id") or payload.get("id") or "").strip()
+            key_id = str(payload.get("key_id") or "").strip()
+            models = payload.get("models")
+            if not isinstance(models, list) or not models:
+                # 若未显式传 models，自动读取该渠道已选模型
+                pools = wb_egg_pools.load(ACCOUNTS_DIR).get("pools", [])
+                match = next((p for p in pools if str(p.get("id")) == pool_id), None)
+                models = (match or {}).get("models") or []
+            pools = wb_egg_pools.load(ACCOUNTS_DIR).get("pools", [])
+            match = next((p for p in pools if str(p.get("id")) == pool_id), None)
+            pool_name = (match or {}).get("name") or pool_id
+
+            def _probe_one(model_id):
+                sub = dict(payload)
+                sub["pool_id"] = pool_id
+                sub["models"] = [model_id]
+                res = wb_egg_pools.probe_models(ACCOUNTS_DIR, sub)
+                rows = res.get("results") or []
+                if rows:
+                    return rows[0]
+                return {"model": model_id, "ok": False, "status": 0, "error": res.get("error") or "probe failed"}
+
+            try:
+                task = cp.tasks.start_probe_task(
+                    pool_id=pool_id,
+                    pool_name=pool_name,
+                    key_id=key_id,
+                    models=models,
+                    probe_one_fn=_probe_one,
+                )
+            except wb_control_plane.ControlPlaneError as exc:
+                return self._cp_error(exc)
+            return self._json(202, task)
+
+        if path.startswith("/admin/tasks/") and path.endswith("/cancel"):
+            tid = path[len("/admin/tasks/"):-len("/cancel")].strip("/")
+            task = cp.tasks.cancel_task(tid)
+            if not task:
+                return self._json(404, {"error": {"code": "task_not_found", "message": "探测任务不存在"}})
+            return self._json(200, task)
+
+        if path.startswith("/admin/revisions/") and path.endswith("/preview-rollback"):
+            rev_str = path[len("/admin/revisions/"):-len("/preview-rollback")].strip("/")
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            try:
+                target_rev = int(rev_str)
+            except ValueError:
+                return self._json(400, {"error": {"code": "invalid_revision", "message": "无效版本号"}})
+            base_rev = payload.get("base_revision")
+
+            def _read_scope(scope):
+                if scope == "egg_pools":
+                    return wb_egg_pools.load(ACCOUNTS_DIR)
+                if scope == "settings":
+                    return runtime_settings_view()
+                return {}
+
+            try:
+                prv = cp.revisions.preview_rollback(
+                    target_rev,
+                    read_current_fn=_read_scope,
+                    base_revision=base_rev,
+                )
+            except wb_control_plane.ControlPlaneError as exc:
+                return self._cp_error(exc)
+            return self._json(200, prv)
+
+        if path.startswith("/admin/revisions/") and path.endswith("/rollback"):
+            rev_str = path[len("/admin/revisions/"):-len("/rollback")].strip("/")
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            try:
+                target_rev = int(rev_str)
+            except ValueError:
+                return self._json(400, {"error": {"code": "invalid_revision", "message": "无效版本号"}})
+            base_rev = payload.get("base_revision")
+            preview_id = str(payload.get("preview_id") or "").strip()
+
+            def _read_scope(scope):
+                if scope == "egg_pools":
+                    return wb_egg_pools.load(ACCOUNTS_DIR)
+                if scope == "settings":
+                    return runtime_settings_view()
+                return {}
+
+            def _apply_rollback(scope, target_snap):
+                if scope == "egg_pools":
+                    # 仅恢复非敏感字段，真实 api_key 由 wb_egg_pools.save() 按 (pool.id, key.id) 锁内保留
+                    return wb_egg_pools.save(ACCOUNTS_DIR, {"pools": target_snap.get("pools") or []})
+                if scope == "settings":
+                    # 白名单非敏感设置恢复（严禁触碰密码/API Key/Cookie/Token）
+                    fields = target_snap.get("fields") or {}
+                    if "default_realm" in fields and fields["default_realm"] in ("intl", "cn", "codearts"):
+                        wb_settings.set_default_realm(ACCOUNTS_DIR, fields["default_realm"])
+                    return runtime_settings_view()
+                return {}
+
+            try:
+                tx = cp.revisions.execute_rollback(
+                    target_rev,
+                    preview_id=preview_id,
+                    base_revision=base_rev,
+                    read_current_fn=_read_scope,
+                    apply_rollback_fn=_apply_rollback,
+                )
+            except wb_control_plane.ControlPlaneError as exc:
+                return self._cp_error(exc)
+            log("control-plane rollback applied: to r#%d -> new r#%d [req=%s]" % (
+                target_rev, tx["revision"], getattr(self, "_wb_request_id", "")))
+            return self._json(200, {
+                "ok": True,
+                "config_revision": tx["revision"],
+                "rollback_from": target_rev,
+                "record": tx["record"],
+            })
+
+        return self._json(404, {"error": {"code": "not_found", "message": "unknown admin route"}})
+
     def _forward_to_egg_pool(self, path, payload, pool, is_messages_route):
-        """把请求转发给外部渠道（支持多 Key 调度、首字节前 401/402/429 自动切 Key、单渠道隔离 TLS）。"""
+        """把请求转发给外部渠道（支持多 Key 调度、首字节前 401/402/429 自动切 Key、单渠道隔离 TLS、请求旅程追踪）。"""
         import json as _json
         pid = str(pool.get("id") or "")
         base = str(pool.get("base_url") or "").rstrip("/")
         proto = str(pool.get("protocol") or "openai").lower()
+        cp = self._cp()
+        rid = getattr(self, "_wb_request_id", "") or wb_control_plane.generate_request_id()
+        t_req0 = time.monotonic()
+        cp.journeys.start_journey(
+            rid,
+            protocol=proto,
+            model=str(payload.get("model") or ""),
+            config_revision=cp.revisions.current_revision(),
+            path=path,
+            method="POST",
+            key_label=(self.key_entry or {}).get("label", "") if isinstance(getattr(self, "key_entry", None), dict) else "",
+        )
+        cp.journeys.add_event(
+            rid, "route_decision", provider_id=pid, outcome="external_pool",
+            detail=f"proto={proto} stream={bool(payload.get('stream'))}",
+        )
         if is_messages_route or proto == "anthropic":
             suffix = "/messages"
         elif "responses" in path or proto == "openai_responses":
@@ -23104,13 +23343,15 @@ class Handler(BaseHTTPRequestHandler):
                     headers["Authorization"] = "Bearer " + api_key
 
             req = urllib.request.Request(url, data=body, method="POST", headers=headers)
-            log("egg pool %s[%s]: %s -> %s (model=%s, stream=%s, attempt=%d)"
-                % (pid, key_id, path, url, payload.get("model"), want_stream, attempt + 1))
+            log("egg pool %s[%s]: %s -> %s (model=%s, stream=%s, attempt=%d) [req=%s]"
+                % (pid, key_id, path, url, payload.get("model"), want_stream, attempt + 1, rid))
+            t_att0 = time.monotonic()
             resp = None
             try:
                 resp = urllib.request.urlopen(req, timeout=EGG_POOL_TIMEOUT_SECONDS, context=ctx)
             except urllib.error.HTTPError as exc:
                 wb_egg_pools.release_key(pid, key_id)
+                att_ms = int(round((time.monotonic() - t_att0) * 1000))
                 try:
                     last_err_body = exc.read()
                 except Exception:
@@ -23126,8 +23367,19 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     ra = 0
                 wb_egg_pools.report_key_result(pid, key_id, False, status=exc.code, error=f"HTTP {exc.code}", retry_after=ra)
-                if failover and exc.code in (401, 402, 429) and (attempt + 1) < max_attempts:
+                will_retry = bool(failover and exc.code in (401, 402, 429) and (attempt + 1) < max_attempts)
+                cp.journeys.add_event(
+                    rid, "upstream_attempt", provider_id=pid, key_id=key_id,
+                    status=exc.code, outcome=("retryable_failover" if will_retry else "upstream_error"),
+                    latency_ms=att_ms, error_summary=f"HTTP {exc.code}",
+                )
+                if will_retry:
                     continue
+                cp.journeys.finish_journey(
+                    rid, status=last_err_code,
+                    latency_ms=int(round((time.monotonic() - t_req0) * 1000)),
+                    outcome="error", error_summary=f"HTTP {last_err_code}",
+                )
                 self.send_response(last_err_code)
                 self.send_header("Content-Type", last_err_ctype)
                 self.send_header("Content-Length", str(len(last_err_body)))
@@ -23139,10 +23391,22 @@ class Handler(BaseHTTPRequestHandler):
                 return
             except Exception as exc:
                 wb_egg_pools.release_key(pid, key_id)
+                att_ms = int(round((time.monotonic() - t_att0) * 1000))
                 last_exc_msg = exc_detail(exc)
                 wb_egg_pools.report_key_result(pid, key_id, False, status=0, error=last_exc_msg)
-                if failover and (attempt + 1) < max_attempts:
+                will_retry = bool(failover and (attempt + 1) < max_attempts)
+                cp.journeys.add_event(
+                    rid, "upstream_attempt", provider_id=pid, key_id=key_id,
+                    status=0, outcome=("retryable_failover" if will_retry else "network_error"),
+                    latency_ms=att_ms, error_summary=last_exc_msg,
+                )
+                if will_retry:
                     continue
+                cp.journeys.finish_journey(
+                    rid, status=502,
+                    latency_ms=int(round((time.monotonic() - t_req0) * 1000)),
+                    outcome="error", error_summary=last_exc_msg,
+                )
                 return self._error(502, "外部渠道 %s 不可用：%s" % (pid, last_exc_msg))
 
             # 成功拿到上游 200：先读首块再向客户端提交响应头（确保流式写出后绝不重放）
@@ -23154,6 +23418,11 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if want_stream:
                     first_chunk = resp.read(4096)
+                    ttft_ms = int(round((time.monotonic() - t_req0) * 1000))
+                    cp.journeys.add_event(
+                        rid, "first_byte", provider_id=pid, key_id=key_id,
+                        status=200, outcome="streaming", latency_ms=ttft_ms,
+                    )
                     self.send_response(200)
                     self.send_header("Content-Type", ctype)
                     self.send_header("Cache-Control", "no-cache")
@@ -23168,9 +23437,20 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk)
                         self.wfile.flush()
                     wb_egg_pools.report_key_result(pid, key_id, True, status=200)
+                    cp.journeys.finish_journey(
+                        rid, status=200,
+                        latency_ms=int(round((time.monotonic() - t_req0) * 1000)),
+                        ttft_ms=ttft_ms, outcome="ok",
+                    )
                     return
                 out = resp.read()
                 wb_egg_pools.report_key_result(pid, key_id, True, status=200)
+                total_ms = int(round((time.monotonic() - t_req0) * 1000))
+                cp.journeys.add_event(
+                    rid, "upstream_attempt", provider_id=pid, key_id=key_id,
+                    status=200, outcome="ok", latency_ms=int(round((time.monotonic() - t_att0) * 1000)),
+                )
+                cp.journeys.finish_journey(rid, status=200, latency_ms=total_ms, ttft_ms=total_ms, outcome="ok")
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(out)))
@@ -23181,7 +23461,12 @@ class Handler(BaseHTTPRequestHandler):
                     pass
                 return
             except Exception as exc:
-                log("egg pool stream broken: %s" % (exc,))
+                log("egg pool stream broken: %s [req=%s]" % (exc, rid))
+                cp.journeys.finish_journey(
+                    rid, status=502,
+                    latency_ms=int(round((time.monotonic() - t_req0) * 1000)),
+                    outcome="stream_broken", error_summary=str(exc),
+                )
                 return
             finally:
                 wb_egg_pools.release_key(pid, key_id)
@@ -23842,11 +24127,16 @@ class Handler(BaseHTTPRequestHandler):
         level = query.get("level", [""])[0]
         tag = query.get("tag", [""])[0]
         search = query.get("search", [""])[0]
+        request_id = query.get("request_id", [""])[0].strip()
+        if request_id and not search:
+            search = request_id
         try:
             since_id = int(query.get("since_id", ["0"])[0])
         except (ValueError, TypeError):
             since_id = 0
         result = get_logs(limit=limit, level=level, tag=tag, search=search, since_id=since_id)
+        if request_id:
+            result["request_id"] = request_id
         # 面板要据 mode 决定顶部文案（内存保留 vs 落库保留）与是否显示库容量，
         # 所以把模式与库统计一并带回；统计失败不该让整个日志请求失败。
         result["mode"] = "db" if _log_db_active() else "memory"
@@ -25642,6 +25932,20 @@ class Handler(BaseHTTPRequestHandler):
                 SCHEDULER.start()
             reply["scheduler"] = "restarted"
         reply.update(runtime_settings_view())
+        try:
+            cp = self._cp()
+            tx = cp.revisions.execute_atomic_write(
+                "settings",
+                read_current_fn=lambda: runtime_settings_view(),
+                apply_fn=lambda: reply,
+                proposed_raw=reply,
+                allow_high_risk=True,
+                reason=str(payload.get("reason") or "save settings"),
+                source="settings_save",
+            )
+            reply["config_revision"] = tx["revision"]
+        except Exception:
+            pass
         return self._json(200, reply)
 
     def _handle_proxy_slots(self, path, payload):
@@ -28254,6 +28558,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._route_egg_probe_models()
+        if path.startswith("/admin/"):
+            return self._route_admin_post(path)
         if path == "/settings/save":
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")

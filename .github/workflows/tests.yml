@@ -40,6 +40,7 @@ jobs:
           python -c "import os, re, subprocess, tempfile; html = open('hub.html', encoding='utf-8').read(); scripts = re.findall(r'<script[^>]*>(.*?)</script>', html, re.S | re.I); assert scripts; tf = tempfile.NamedTemporaryFile('w', suffix='.js', encoding='utf-8', delete=False); tf.write('\n;\n'.join(scripts)); tf.close(); r = subprocess.run(['node', '--check', tf.name]); os.remove(tf.name); raise SystemExit(r.returncode)"
       - name: Run core gateway & flagship console test suites
         run: |
+          python tests/_test_control_plane.py
           python tests/_test_dashboard_cache_headers.py
           python tests/_test_preview_console.py
           python tests/_test_panel_route_auth.py

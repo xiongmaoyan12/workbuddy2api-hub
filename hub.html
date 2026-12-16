@@ -953,6 +953,36 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   .key-row{grid-template-columns:1fr;gap:6px}
   .filterbar .input.search{flex:0 0 auto;width:100%;height:36px}
 }
+/* === Runtime Control Plane (v3 6.1s Lead Overhaul) === */
+.cp-bar{display:inline-flex;align-items:center;gap:6px;position:relative}
+.cp-pill{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s}
+.cp-pill:hover{border-color:var(--accent);background:var(--panel)}
+.cp-pill.is-stale{border-color:color-mix(in srgb,var(--warn) 48%,var(--line));color:var(--warn)}
+.cp-pill.is-err{border-color:color-mix(in srgb,var(--bad) 52%,var(--line));color:var(--bad)}
+.cp-fresh-pop{position:absolute;top:calc(100% + 8px);right:0;width:330px;max-width:92vw;background:var(--panel);border:1px solid var(--line-strong);border-radius:14px;box-shadow:0 18px 44px rgba(0,0,0,.28);padding:12px;z-index:120}
+.cp-fresh-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.cp-fresh-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-bottom:1px dashed var(--line);font-size:12px}
+.cp-fresh-row:last-child{border-bottom:0}
+.cp-fresh-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cp-fresh-err{font-size:11px;color:var(--bad);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.probe-task-bar{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);margin-top:8px}
+.probe-task-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}
+.probe-progress{height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+.probe-progress > i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .25s ease}
+.risk-confirm-box{padding:12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));background:color-mix(in srgb,var(--warn) 10%,transparent);display:flex;flex-direction:column;gap:8px;margin-top:10px;font-size:12px}
+.rev-item{padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);display:flex;flex-direction:column;gap:8px}
+.rev-item + .rev-item{margin-top:10px}
+.rev-item-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rev-diff-list{margin:0;padding-left:16px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+.rbk-preview{padding:12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 6%,var(--panel-2));display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.rbk-group h5{margin:0 0 4px;font-size:12px;font-weight:700}
+.rbk-group ul{margin:0;padding-left:16px;font-size:12px;display:flex;flex-direction:column;gap:3px}
+.jrn-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.jrn-item{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);font-size:12px}
+.jrn-item.is-fail{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 6%,var(--panel-2))}
+.jrn-item.is-retry{border-color:color-mix(in srgb,var(--warn) 50%,var(--line));background:color-mix(in srgb,var(--warn) 7%,var(--panel-2))}
+.log-req-pill{display:inline-flex;align-items:center;gap:3px;padding:0 6px;margin:0 2px;border-radius:5px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-size:11px;cursor:pointer;vertical-align:baseline}
+.log-req-pill:hover{background:var(--accent);color:#fff}
 </style>
 </head>
 <body>
@@ -1044,6 +1074,20 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           <button type="button" data-realm="intl">国际版</button>
           <button type="button" data-realm="cn">国内版</button>
           <button type="button" data-realm="codearts" id="btnRealmCa">CodeArts</button>
+        </div>
+        <div class="cp-bar" id="cpTopBar">
+          <button type="button" class="cp-pill" id="btnCpFresh" title="查看数据新鲜度与模块状态">
+            <span class="dot ok" id="cpFreshDot" style="width:7px;height:7px;flex:0 0 7px"></span>
+            <span id="cpFreshText">实时</span>
+          </button>
+          <button type="button" class="cp-pill mono" id="btnCpRev" title="查看配置变更历史与一键回退">r#0</button>
+          <div class="cp-fresh-pop" id="cpFreshPop" hidden>
+            <div class="cp-fresh-hd">
+              <strong style="font-size:12.5px">数据新鲜度与控制面</strong>
+              <button type="button" class="btn sm" id="btnCpFreshRetryAll">全部刷新</button>
+            </div>
+            <div id="cpFreshList"></div>
+          </div>
         </div>
         <button type="button" class="btn sm" id="btnAutoRefresh" title="每 10 秒自动刷新当前视图">自动刷新</button>
         <div class="swatch-group" id="accentSwatches" title="切换主题强调色">
@@ -1874,6 +1918,17 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           </div>
         </div>
         <textarea class="textarea mono" id="pvModels" style="min-height:70px" placeholder="deepseek-chat, deepseek-reasoner（填了前缀时即使留空也可直接用 前缀+任意模型名 调用）"></textarea>
+        <div class="probe-task-bar" id="pvProbeTaskBar" hidden>
+          <div class="probe-task-top">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span class="badge accent" id="pvProbeTaskStatus">探测中</span>
+              <span class="mono muted" id="pvProbeTaskMeta">—</span>
+              <span class="badge warn" id="pvProbeTaskStale" hidden>结果基于旧配置</span>
+            </div>
+            <button type="button" class="btn sm" id="btnCancelProbeTask" hidden>取消任务</button>
+          </div>
+          <div class="probe-progress"><i id="pvProbeTaskFill" style="width:0%"></i></div>
+        </div>
         <div class="mp-grid" id="pvProbeResults" hidden></div>
       </div>
 
@@ -1884,6 +1939,16 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         </label>
         <div class="tls-warn-box" id="pvTlsWarn" hidden>
           安全提示：开启后将跳过该渠道的服务器证书及主机名校验。连接仍使用 TLS 加密但无法确认服务端身份，请仅在你信任的自签内网服务或受控中转上开启。
+        </div>
+        <div class="risk-confirm-box" id="pvRiskConfirmBox" hidden>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <strong style="color:var(--warn)">高风险变更需要确认（HTTP 428）</strong>
+            <button type="button" class="btn sm" id="btnDismissRiskConfirm">取消</button>
+          </div>
+          <div id="pvRiskSummary" class="muted"></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end">
+            <button type="button" class="btn sm primary" id="btnConfirmRiskSave">确认影响并保存生效</button>
+          </div>
         </div>
         <input class="input" id="pvNote" placeholder="渠道备注（可选）">
       </div>
@@ -2001,6 +2066,17 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         <div class="trace-legend" id="trTokLegend"></div>
       </div>
       <div class="trace-kv" id="trMetaGrid"></div>
+      <div class="trace-card" id="trJourneyCard" hidden>
+        <div class="trace-card-hd">
+          <span>请求旅程时间线（Control Plane）</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span class="badge mono" id="trJourneyRev">r#—</span>
+            <button type="button" class="btn sm" id="btnTrJumpLogs">在日志中查看</button>
+          </div>
+        </div>
+        <div class="mono muted" id="trJourneyId" style="font-size:11px;margin-top:2px">—</div>
+        <div class="jrn-list" id="trJourneyEvents"></div>
+      </div>
       <div class="doc-card" id="trDoctorCard" hidden>
         <div class="doc-hd">
           <span id="trDocTitle">Error Doctor 智能诊断</span>
@@ -2018,6 +2094,53 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     <div class="drawer-ft">
       <button type="button" class="btn sm" id="btnCopyTrace">复制 Trace 摘要</button>
       <button type="button" class="btn sm primary" id="btnTraceReplay">在对话台复测此模型</button>
+    </div>
+  </div>
+</div>
+
+<!-- 抽屉：配置版本与安全回退（Control Plane Revisions） -->
+<div class="drawer-mask" id="revisionDrawer" hidden>
+  <div class="drawer" style="width:min(680px,96vw)" role="dialog" aria-modal="true" aria-label="配置变更历史与一键回退">
+    <div class="drawer-hd">
+      <div style="min-width:0">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+          <span class="badge accent mono" id="revCurrentBadge">r#0</span>
+          <span class="badge ok" id="revRecoveryBadge">WAL 事务正常</span>
+        </div>
+        <div style="font-size:16px;font-weight:750">配置版本与安全回退</div>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn sm" id="btnReloadRevs">刷新</button>
+        <button type="button" class="btn sm" id="btnCloseRevDrawer">×</button>
+      </div>
+    </div>
+    <div class="drawer-bd">
+      <div class="rbk-preview" id="revPreviewBox" hidden>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <strong id="revPreviewTitle">回退预览</strong>
+          <button type="button" class="btn sm" id="btnCancelRevPreview">取消预览</button>
+        </div>
+        <div class="rbk-group">
+          <h5>将恢复的非敏感配置</h5>
+          <ul id="revRestoreList"></ul>
+        </div>
+        <div class="rbk-group">
+          <h5 style="color:var(--ok)">将保留当前值（密钥与认证绝不从快照覆写）</h5>
+          <ul id="revKeepList"></ul>
+        </div>
+        <div class="rbk-group" id="revReentryGroup" hidden>
+          <h5 style="color:var(--bad)">恢复后需手动补录的密钥</h5>
+          <ul id="revReentryList"></ul>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn sm primary" id="btnApplyRollback">确认安全回退</button>
+        </div>
+      </div>
+      <div id="revListWrap"><div class="empty">正在读取变更历史…</div></div>
+    </div>
+    <div class="drawer-ft">
+      <span class="muted" style="font-size:11.5px;margin-right:auto">仅审计白名单非敏感字段；回退会生成新版本号，不抹除历史。</span>
+      <button type="button" class="btn sm" id="btnCloseRevDrawerFt">关闭</button>
     </div>
   </div>
 </div>
@@ -2416,7 +2539,13 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     });
     if(res.status === 401){ showGate(); throw new Error('需要登录面板'); }
     const data = await res.json().catch(() => ({}));
-    if(!res.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+    if(!res.ok){
+      const err = new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+      err.status = res.status;
+      err.code = (data.error && data.error.code) || '';
+      err.payload = data;
+      throw err;
+    }
     return data;
   }
 
@@ -2515,6 +2644,92 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     }
   }
 
+  /* === Single-Flight + Data Freshness Engine === */
+  const CP_FRESH = {
+    health: {label: '网关健康', status: 'idle', updatedAt: 0, error: ''},
+    accounts: {label: '账号池', status: 'idle', updatedAt: 0, error: ''},
+    settings: {label: '系统设置', status: 'idle', updatedAt: 0, error: ''},
+    scheduler: {label: '调度器', status: 'idle', updatedAt: 0, error: ''},
+    providers: {label: '外部渠道', status: 'idle', updatedAt: 0, error: ''},
+    analytics: {label: '今日用量', status: 'idle', updatedAt: 0, error: ''},
+    control_plane: {label: '运行控制面', status: 'idle', updatedAt: 0, error: ''},
+  };
+  const IN_FLIGHT = new Map();
+  let CP_REFRESH_GEN = 0;
+  let CP_CONFIG_REV = 0;
+  let ACTIVE_PROBE_TASK_ID = null;
+  let PROBE_POLL_TIMER = null;
+  let PENDING_RISK_SAVE = null;
+  let ACTIVE_RBK_PREVIEW = null;
+  let LOG_REQ_ID_FILTER = '';
+
+  function singleFlight(key, fn){
+    if(IN_FLIGHT.has(key)) return IN_FLIGHT.get(key);
+    const p = Promise.resolve().then(fn).finally(() => IN_FLIGHT.delete(key));
+    IN_FLIGHT.set(key, p);
+    return p;
+  }
+
+  function markFresh(key, ok, errMsg){
+    const m = CP_FRESH[key];
+    if(!m) return;
+    if(ok){
+      m.status = 'ok';
+      m.updatedAt = Date.now();
+      m.error = '';
+    } else {
+      m.status = m.updatedAt ? 'stale' : 'error';
+      m.error = String(errMsg || '请求失败');
+    }
+    renderCpFreshnessUi();
+  }
+
+  function fmtAgo(ts){
+    if(!ts) return '未同步';
+    const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if(sec < 5) return '刚刚';
+    if(sec < 60) return sec + 's 前';
+    return Math.floor(sec / 60) + 'm 前';
+  }
+
+  function renderCpFreshnessUi(){
+    const pill = $('btnCpFresh');
+    const dot = $('cpFreshDot');
+    const txt = $('cpFreshText');
+    const revBtn = $('btnCpRev');
+    if(revBtn) revBtn.textContent = 'r#' + (CP_CONFIG_REV || 0);
+    if(!pill || !dot || !txt) return;
+    const mods = Object.values(CP_FRESH);
+    const hasErr = mods.some(m => m.status === 'error');
+    const hasStale = mods.some(m => m.status === 'stale');
+    pill.classList.toggle('is-err', hasErr);
+    pill.classList.toggle('is-stale', !hasErr && hasStale);
+    if(hasErr){
+      dot.className = 'dot bad';
+      txt.textContent = '模块异常';
+    } else if(hasStale){
+      dot.className = 'dot warn';
+      txt.textContent = '数据陈旧';
+    } else {
+      dot.className = 'dot ok pulse';
+      txt.textContent = '实时';
+    }
+    const list = $('cpFreshList');
+    if(list){
+      list.innerHTML = Object.entries(CP_FRESH).map(([k, m]) => {
+        const badgeCls = m.status === 'ok' ? 'ok' : (m.status === 'stale' ? 'warn' : (m.status === 'error' ? 'bad' : ''));
+        const badgeTxt = m.status === 'ok' ? '实时' : (m.status === 'stale' ? '陈旧' : (m.status === 'error' ? '异常' : '待加载'));
+        return '<div class="cp-fresh-row">' +
+          '<div class="cp-fresh-meta"><div><b>' + esc(m.label) + '</b> <span class="badge ' + badgeCls + '">' + badgeTxt + '</span></div>' +
+          '<div class="muted mono" style="font-size:11px">' + esc(fmtAgo(m.updatedAt)) + '</div>' +
+          (m.error ? '<div class="cp-fresh-err" title="' + esc(m.error) + '">' + esc(m.error) + '</div>' : '') +
+          '</div>' +
+          '<button type="button" class="btn sm" data-cp-retry="' + esc(k) + '">重试</button>' +
+        '</div>';
+      }).join('');
+    }
+  }
+
   function setAutoRefresh(on){
     STATE.autoRefresh = !!on;
     $('btnAutoRefresh').classList.toggle('on', STATE.autoRefresh);
@@ -2524,7 +2739,9 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if(STATE.autoTimer){ clearInterval(STATE.autoTimer); STATE.autoTimer = null; }
     if(STATE.autoRefresh){
       STATE.autoTimer = setInterval(() => {
-        if(!document.hidden && $('panelGate').hidden) refreshAll().catch(() => {});
+        if(!document.hidden && $('panelGate').hidden && !IN_FLIGHT.has('refreshAll')){
+          refreshAll().catch(() => {});
+        }
       }, 10000);
     }
   }
@@ -2532,37 +2749,61 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   const isAcctActive = a => a.enabled && !a.reserveBlocked && !a.dailyLimitBlocked && !a.creditLimitReached;
 
   async function loadCore(){
-    const [health, realm, accounts, settings, scheduler, pools, todayAna] = await Promise.allSettled([
-      apiGet('/health'),
-      apiGet('/realm'),
-      apiGet('/accounts?realm=all'),
-      apiGet('/settings'),
-      apiGet('/scheduler'),
-      apiGet('/egg/pools'),
-      apiGet('/usage/analytics?realm=all&range=today'),
-    ]);
-    if(health.status === 'fulfilled') STATE.health = health.value;
-    if(realm.status === 'fulfilled') STATE.defaultRealm = realm.value.current || 'intl';
-    if(accounts.status === 'fulfilled') STATE.accounts = accounts.value.accounts || [];
-    if(todayAna.status === 'fulfilled') STATE.todayAnalytics = todayAna.value;
-    if(settings.status === 'fulfilled'){
-      STATE.settings = settings.value;
-      STATE.keyRows = (settings.value.api_keys || []).map(k => Object.assign({}, k, {key: ''}));
-      STATE.deletedKeyIds = [];
-      const ma = (settings.value && settings.value.model_aliases && typeof settings.value.model_aliases === 'object') ? settings.value.model_aliases : {};
-      STATE.aliasRows = Object.entries(ma).map(([from, to]) => ({from: String(from), to: String(to || '')}));
-    }
-    if(scheduler.status === 'fulfilled') STATE.scheduler = scheduler.value;
-    if(pools.status === 'fulfilled' && Array.isArray(pools.value.pools)) STATE.providers = pools.value.pools;
+    return singleFlight('loadCore', async () => {
+      const [health, realm, accounts, settings, scheduler, pools, todayAna, cpSum] = await Promise.allSettled([
+        apiGet('/health'),
+        apiGet('/realm'),
+        apiGet('/accounts?realm=all'),
+        apiGet('/settings'),
+        apiGet('/scheduler'),
+        apiGet('/egg/pools'),
+        apiGet('/usage/analytics?realm=all&range=today'),
+        apiGet('/admin/control-plane'),
+      ]);
+      if(health.status === 'fulfilled'){ STATE.health = health.value; markFresh('health', true); }
+      else markFresh('health', false, health.reason && health.reason.message);
 
-    const caEnabled = !(STATE.settings && STATE.settings.codearts && STATE.settings.codearts.enabled === false);
-    $('cardCa').hidden = !caEnabled;
-    $('btnRealmCa').hidden = !caEnabled;
-    $('btnDefCa').hidden = !caEnabled;
+      if(realm.status === 'fulfilled') STATE.defaultRealm = realm.value.current || 'intl';
 
-    renderHero();
-    renderRealmCards();
-    renderScheduler();
+      if(accounts.status === 'fulfilled'){ STATE.accounts = accounts.value.accounts || []; markFresh('accounts', true); }
+      else markFresh('accounts', false, accounts.reason && accounts.reason.message);
+
+      if(todayAna.status === 'fulfilled'){ STATE.todayAnalytics = todayAna.value; markFresh('analytics', true); }
+      else markFresh('analytics', false, todayAna.reason && todayAna.reason.message);
+
+      if(settings.status === 'fulfilled'){
+        STATE.settings = settings.value;
+        STATE.keyRows = (settings.value.api_keys || []).map(k => Object.assign({}, k, {key: ''}));
+        STATE.deletedKeyIds = [];
+        const ma = (settings.value && settings.value.model_aliases && typeof settings.value.model_aliases === 'object') ? settings.value.model_aliases : {};
+        STATE.aliasRows = Object.entries(ma).map(([from, to]) => ({from: String(from), to: String(to || '')}));
+        markFresh('settings', true);
+      } else markFresh('settings', false, settings.reason && settings.reason.message);
+
+      if(scheduler.status === 'fulfilled'){ STATE.scheduler = scheduler.value; markFresh('scheduler', true); }
+      else markFresh('scheduler', false, scheduler.reason && scheduler.reason.message);
+
+      if(pools.status === 'fulfilled' && Array.isArray(pools.value.pools)){ STATE.providers = pools.value.pools; markFresh('providers', true); }
+      else if(pools.status === 'rejected') markFresh('providers', false, pools.reason && pools.reason.message);
+
+      if(cpSum.status === 'fulfilled' && cpSum.value){
+        STATE.controlPlane = cpSum.value;
+        CP_CONFIG_REV = Number(cpSum.value.config_revision || 0);
+        markFresh('control_plane', true);
+      } else if(cpSum.status === 'rejected'){
+        markFresh('control_plane', false, cpSum.reason && cpSum.reason.message);
+      }
+
+      const caEnabled = !(STATE.settings && STATE.settings.codearts && STATE.settings.codearts.enabled === false);
+      $('cardCa').hidden = !caEnabled;
+      $('btnRealmCa').hidden = !caEnabled;
+      $('btnDefCa').hidden = !caEnabled;
+
+      renderHero();
+      renderRealmCards();
+      renderScheduler();
+      renderCpFreshnessUi();
+    });
   }
 
   async function loadCodearts(){
@@ -2683,10 +2924,17 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   }
 
   async function refreshAll(){
-    await loadCore();
-    if(STATE.viewRealm === 'codearts') await loadCodearts();
-    renderRealmCards();
-    await loadTabData(STATE.tab);
+    return singleFlight('refreshAll', async () => {
+      const gen = ++CP_REFRESH_GEN;
+      const startTab = STATE.tab;
+      const startRealm = STATE.viewRealm;
+      await loadCore();
+      if(gen !== CP_REFRESH_GEN || STATE.viewRealm !== startRealm) return;
+      if(STATE.viewRealm === 'codearts') await loadCodearts();
+      renderRealmCards();
+      if(gen !== CP_REFRESH_GEN || STATE.tab !== startTab) return;
+      await loadTabData(STATE.tab);
+    });
   }
 
   /* Renderers */
@@ -4262,21 +4510,250 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     }
     renderProvKeysDraft();
     renderProvProbeChips(p.model_probes || {});
+    if($('pvRiskConfirmBox')) $('pvRiskConfirmBox').hidden = true;
+    PENDING_RISK_SAVE = null;
+    if($('pvProbeTaskBar')) $('pvProbeTaskBar').hidden = true;
+    if(p.id) restoreLatestProbeTask(p.id);
     $('provDrawerBox').classList.remove('is-full');
     if($('btnProvExpand')) $('btnProvExpand').textContent = '展开';
     $('provDrawer').hidden = false;
   }
 
-  async function saveProvidersList(nextList, okMsg){
+  async function saveProvidersList(nextList, okMsg, extraBody){
     try {
-      const r = await apiPost('/egg/save', {pools: nextList});
+      const body = Object.assign({pools: nextList, base_revision: CP_CONFIG_REV || undefined}, extraBody || {});
+      const r = await apiPost('/egg/save', body);
       STATE.providers = r.pools || nextList;
+      if(r.config_revision != null) CP_CONFIG_REV = Number(r.config_revision);
+      PENDING_RISK_SAVE = null;
+      if($('pvRiskConfirmBox')) $('pvRiskConfirmBox').hidden = true;
       renderProviders();
-      toast(okMsg || '渠道已保存', 'ok');
+      renderCpFreshnessUi();
+      toast((okMsg || '渠道已保存') + (r.config_revision ? (' · r#' + r.config_revision) : ''), 'ok');
       return true;
     } catch(e){
+      if(e.status === 428 && e.payload && e.payload.error){
+        const info = e.payload.error;
+        PENDING_RISK_SAVE = {nextList, okMsg, preview_id: info.preview_id, base_revision: info.current_revision};
+        if($('pvRiskConfirmBox') && !$('provDrawer').hidden){
+          $('pvRiskConfirmBox').hidden = false;
+          const risks = (info.risk_actions || []).join(', ');
+          const diffs = (info.diff_summary || []).join('；');
+          $('pvRiskSummary').textContent = '触发门禁：' + risks + (diffs ? (' ｜ 变更：' + diffs) : '');
+          toast('检测到高风险变更，请在抽屉底部确认后保存', 'warn');
+        } else {
+          if(confirm('高风险变更需要确认：\n' + (info.risk_actions || []).join('\n') + '\n\n确认继续保存？')){
+            return saveProvidersList(nextList, okMsg, {confirm_preview_id: info.preview_id, base_revision: info.current_revision});
+          }
+        }
+        return false;
+      }
+      if(e.status === 409 && e.payload && e.payload.error && e.payload.error.current_revision != null){
+        CP_CONFIG_REV = Number(e.payload.error.current_revision);
+        renderCpFreshnessUi();
+      }
       toast('保存失败：' + e.message, 'bad');
       return false;
+    }
+  }
+
+  /* === Async Probe Task Manager UI === */
+  function renderProbeTaskBar(task){
+    const bar = $('pvProbeTaskBar');
+    if(!bar || !task) return;
+    bar.hidden = false;
+    const st = String(task.status || 'queued');
+    const stMap = {
+      queued: ['排队中', 'accent'],
+      running: ['探测中', 'accent'],
+      cancel_requested: ['取消中…', 'warn'],
+      completed: ['已完成', 'ok'],
+      cancelled: ['已取消', 'warn'],
+      interrupted: ['重启中断', 'bad'],
+      failed: ['失败', 'bad'],
+    };
+    const [label, cls] = stMap[st] || [st, ''];
+    $('pvProbeTaskStatus').textContent = label;
+    $('pvProbeTaskStatus').className = 'badge ' + cls;
+    const total = Math.max(1, Number(task.total || 0));
+    const comp = Number(task.completed || 0);
+    const pct = Math.min(100, Math.round((comp / total) * 100));
+    $('pvProbeTaskFill').style.width = pct + '%';
+    $('pvProbeTaskMeta').textContent = task.id + ' · ' + comp + '/' + total + '（通过 ' + (task.ok_count || 0) + ' / 失败 ' + (task.fail_count || 0) + '）· r#' + (task.config_revision || 0);
+    const staleEl = $('pvProbeTaskStale');
+    if(staleEl){
+      staleEl.hidden = !task.stale_for_current_config;
+      if(task.stale_for_current_config) staleEl.textContent = '基于旧配置 r#' + (task.config_revision || 0);
+    }
+    const cancelBtn = $('btnCancelProbeTask');
+    if(cancelBtn) cancelBtn.hidden = !['queued', 'running'].includes(st);
+    if(Array.isArray(task.results) && task.results.length){
+      const map = {};
+      task.results.forEach(x => { map[x.model] = x; });
+      renderProvProbeChips(map);
+    }
+  }
+
+  function stopProbePoll(){
+    if(PROBE_POLL_TIMER){ clearTimeout(PROBE_POLL_TIMER); PROBE_POLL_TIMER = null; }
+  }
+
+  async function pollProbeTask(tid){
+    stopProbePoll();
+    ACTIVE_PROBE_TASK_ID = tid;
+    try {
+      const task = await apiGet('/admin/tasks/' + encodeURIComponent(tid));
+      renderProbeTaskBar(task);
+      if(['queued', 'running', 'cancel_requested'].includes(task.status)){
+        PROBE_POLL_TIMER = setTimeout(() => pollProbeTask(tid), 1200);
+      } else {
+        const btn = $('btnPvProbeModels');
+        if(btn){ btn.disabled = false; btn.textContent = '逐个检测已选模型'; }
+      }
+    } catch(e){
+      const btn = $('btnPvProbeModels');
+      if(btn){ btn.disabled = false; btn.textContent = '逐个检测已选模型'; }
+    }
+  }
+
+  async function restoreLatestProbeTask(poolId){
+    try {
+      const d = await apiGet('/admin/tasks?kind=probe&limit=10');
+      const hit = (d.tasks || []).find(t => String(t.pool_id) === String(poolId));
+      if(hit){
+        renderProbeTaskBar(hit);
+        if(['queued', 'running', 'cancel_requested'].includes(hit.status)){
+          pollProbeTask(hit.id);
+        }
+      }
+    } catch(e){}
+  }
+
+  /* === Revision History & Rollback Drawer === */
+  async function openRevisionDrawer(){
+    $('revisionDrawer').hidden = false;
+    $('revPreviewBox').hidden = true;
+    ACTIVE_RBK_PREVIEW = null;
+    await loadRevisionsList();
+  }
+
+  async function loadRevisionsList(){
+    const wrap = $('revListWrap');
+    wrap.innerHTML = '<div class="empty">正在加载配置版本…</div>';
+    try {
+      const [cp, d] = await Promise.all([
+        apiGet('/admin/control-plane').catch(() => null),
+        apiGet('/admin/revisions?limit=30'),
+      ]);
+      CP_CONFIG_REV = Number(d.current_revision || 0);
+      renderCpFreshnessUi();
+      $('revCurrentBadge').textContent = 'r#' + CP_CONFIG_REV;
+      const rec = cp && cp.recovery;
+      if(rec && rec.ok === false){
+        $('revRecoveryBadge').className = 'badge bad';
+        $('revRecoveryBadge').textContent = 'WAL 待恢复';
+      } else {
+        $('revRecoveryBadge').className = 'badge ok';
+        $('revRecoveryBadge').textContent = 'WAL 事务正常';
+      }
+      const list = d.revisions || [];
+      if(!list.length){
+        wrap.innerHTML = '<div class="empty">暂无已提交的配置变更记录；保存渠道或系统设置后会自动生成版本快照。</div>';
+        return;
+      }
+      wrap.innerHTML = list.map(r => {
+        const isCur = Number(r.revision) === CP_CONFIG_REV;
+        const scopeName = r.scope === 'egg_pools' ? '外部渠道' : (r.scope === 'settings' ? '系统设置' : r.scope);
+        const diffs = (r.diff_summary || []).map(x => '<li>' + esc(x) + '</li>').join('');
+        return '<div class="rev-item">' +
+          '<div class="rev-item-hd">' +
+            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+              '<span class="badge ' + (isCur ? 'ok' : 'accent') + ' mono">r#' + esc(r.revision) + '</span>' +
+              '<span class="badge">' + esc(scopeName) + '</span>' +
+              (r.rollback_from ? '<span class="badge warn">回退自 r#' + esc(r.rollback_from) + '</span>' : '') +
+              ((r.risk_actions && r.risk_actions.length) ? '<span class="badge warn">高风险确认</span>' : '') +
+              '<span class="muted mono" style="font-size:11px">' + esc((r.at || '').replace('T', ' ').slice(0, 19)) + '</span>' +
+            '</div>' +
+            (isCur ? '<span class="muted" style="font-size:11.5px">当前生效版本</span>' : '<button type="button" class="btn sm" data-rev-preview="' + esc(r.revision) + '">预览回退到此版本</button>') +
+          '</div>' +
+          (r.reason ? '<div style="font-size:12px">' + esc(r.reason) + '</div>' : '') +
+          '<ul class="rev-diff-list">' + diffs + '</ul>' +
+        '</div>';
+      }).join('');
+    } catch(e){
+      wrap.innerHTML = '<div class="empty">加载版本历史失败：' + esc(e.message) + '</div>';
+    }
+  }
+
+  async function requestRollbackPreview(targetRev){
+    try {
+      const prv = await apiPost('/admin/revisions/' + encodeURIComponent(targetRev) + '/preview-rollback', {
+        base_revision: CP_CONFIG_REV,
+      });
+      ACTIVE_RBK_PREVIEW = prv;
+      $('revPreviewTitle').textContent = '回退预览：r#' + prv.base_revision + ' → r#' + prv.target_revision + '（' + (prv.scope === 'egg_pools' ? '外部渠道' : '系统设置') + '）';
+      $('revRestoreList').innerHTML = (prv.will_restore || []).map(x => '<li>' + esc(x) + '</li>').join('') || '<li>无结构变更</li>';
+      $('revKeepList').innerHTML = (prv.will_keep_current || []).map(x => '<li>' + esc(x) + '</li>').join('');
+      const need = prv.needs_reentry || [];
+      $('revReentryGroup').hidden = !need.length;
+      $('revReentryList').innerHTML = need.map(x => '<li><b>' + esc(x.pool_name || x.pool_id) + ' / ' + esc(x.label || x.key_id) + '</b>：' + esc(x.reason) + '</li>').join('');
+      $('revPreviewBox').hidden = false;
+    } catch(e){
+      toast('预览回退失败：' + e.message, 'bad');
+      if(e.status === 409) loadRevisionsList();
+    }
+  }
+
+  async function renderJourneyIntoTrace(rid){
+    const card = $('trJourneyCard');
+    if(!card) return;
+    if(!rid){ card.hidden = true; return; }
+    card.hidden = false;
+    $('trJourneyId').textContent = 'Request ID: ' + rid;
+    $('trJourneyRev').textContent = 'r#…';
+    $('trJourneyEvents').innerHTML = '<div class="muted" style="font-size:12px">正在加载请求旅程…</div>';
+    try {
+      const j = await apiGet('/admin/journeys/' + encodeURIComponent(rid));
+      $('trJourneyRev').textContent = 'r#' + (j.config_revision != null ? j.config_revision : '—');
+      const evs = j.events || [];
+      if(!evs.length){
+        $('trJourneyEvents').innerHTML = '<div class="muted" style="font-size:12px">暂无阶段事件</div>';
+        return;
+      }
+      $('trJourneyEvents').innerHTML = evs.map(ev => {
+        const isFail = ev.outcome === 'upstream_error' || ev.outcome === 'network_error' || (ev.status >= 400 && ev.outcome !== 'retryable_failover');
+        const isRetry = ev.outcome === 'retryable_failover';
+        const cls = isFail ? 'is-fail' : (isRetry ? 'is-retry' : '');
+        const meta = [ev.provider_id, ev.key_id, ev.status ? ('HTTP ' + ev.status) : '', ev.outcome, ev.detail].filter(Boolean).join(' · ');
+        return '<div class="jrn-item ' + cls + '">' +
+          '<div style="min-width:0"><div><b class="mono">#' + esc(ev.seq) + ' ' + esc(ev.phase) + '</b>' + (meta ? ' <span class="muted">' + esc(meta) + '</span>' : '') + '</div>' +
+          (ev.error_summary ? '<div style="color:var(--bad);margin-top:2px;font-size:11.5px">' + esc(ev.error_summary) + '</div>' : '') +
+          '</div>' +
+          '<span class="mono muted" style="white-space:nowrap">' + esc(ev.latency_ms != null ? (ev.latency_ms + 'ms') : '') + '</span>' +
+        '</div>';
+      }).join('');
+    } catch(e){
+      $('trJourneyEvents').innerHTML = '<div class="muted" style="font-size:12px">该请求已超出近期 500 条内存旅程缓冲，可点击右上角「在日志中查看」追踪持久化日志。</div>';
+    }
+  }
+
+  async function openJourneyById(rid){
+    if(!rid) return;
+    try {
+      const j = await apiGet('/admin/journeys/' + encodeURIComponent(rid));
+      openTraceDrawer({
+        request_id: j.request_id,
+        model: (j.route && j.route.model) || '—',
+        realm: (j.route && j.route.realm) || 'intl',
+        status: (j.outcome && j.outcome.status) || 200,
+        outcome: (j.outcome && j.outcome.state) === 'ok' ? 'completed' : 'error',
+        iso: j.started_at || '',
+        elapsed_ms: (j.outcome && j.outcome.latency_ms) || 0,
+        ttft_ms: j.outcome && j.outcome.ttft_ms,
+        message: (j.outcome && j.outcome.error_summary) || '',
+      });
+    } catch(e){
+      toast('未找到该请求旅程（可能已超出最近 500 条缓冲）', 'warn');
     }
   }
 
@@ -4668,6 +5145,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       {k: '积分与估算成本', v: (row.credit != null ? fmtCred(row.credit) + ' 积分' : '—') + (row.cost_cny != null ? (' · ¥' + Number(row.cost_cny).toFixed(4)) : '')},
     ];
     $('trMetaGrid').innerHTML = kv.map(x => '<div><div class="k">' + esc(x.k) + '</div><div class="v">' + esc(x.v) + '</div></div>').join('');
+    renderJourneyIntoTrace(row.request_id || '');
 
     const errText = row.message || row.error_message || '';
     const docCard = $('trDoctorCard');
@@ -5065,14 +5543,20 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     box.textContent = '正在读取日志…';
     const q = new URLSearchParams({limit: '150'});
     if($('logLevel').value) q.set('level', $('logLevel').value);
-    if($('logSearch').value.trim()) q.set('search', $('logSearch').value.trim());
+    const sVal = $('logSearch').value.trim();
+    if(LOG_REQ_ID_FILTER) q.set('request_id', LOG_REQ_ID_FILTER);
+    else if(sVal) q.set('search', sVal);
     try {
       const d = await apiGet('/logs?' + q.toString());
       const rows = d.logs || d.rows || [];
       if(!rows.length){ box.innerHTML = '<div class="muted">当前条件下暂无日志记录</div>'; return; }
       box.innerHTML = rows.map(it => {
         const lvl = String(it.level || 'INFO').toUpperCase();
-        return '<div class="log-line lvl-' + esc(lvl) + '">[' + esc(it.ts || '') + '] [' + esc(lvl) + ']' + (it.tag ? ' [' + esc(it.tag) + ']' : '') + ' ' + esc(it.msg || '') + '</div>';
+        const rawMsg = esc(it.msg || '');
+        const linkedMsg = rawMsg.replace(/\[req=(gw_[A-Za-z0-9_]+)\]/g, (m, rid) =>
+          '<button type="button" class="log-req-pill" data-open-journey="' + rid + '" title="反向查看此请求的完整旅程">旅程 ' + rid.slice(0, 14) + '…</button>'
+        );
+        return '<div class="log-line lvl-' + esc(lvl) + '">[' + esc(it.ts || '') + '] [' + esc(lvl) + ']' + (it.tag ? ' [' + esc(it.tag) + ']' : '') + ' ' + linkedMsg + '</div>';
       }).join('');
       box.scrollTop = box.scrollHeight;
     } catch(e){
@@ -5587,16 +6071,106 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       if(!id || STATE.editProvIdx < 0){ toast('请先保存该渠道后再逐个测活模型', 'warn'); return; }
       if(!models.length){ toast('请先填写或拉取要检测的模型', 'warn'); return; }
       const btn = $('btnPvProbeModels');
-      btn.disabled = true; btn.textContent = '逐个检测中…';
+      btn.disabled = true; btn.textContent = '已派发任务…';
       try {
-        const r = await apiPost('/egg/probe-models', {pool_id: id, models: models.slice(0, 20)});
-        const map = {};
-        (r.results || []).forEach(x => { map[x.model] = x; });
-        renderProvProbeChips(map);
-        toast('逐模型测活完成：' + (r.passed || 0) + ' / ' + (r.tested || 0) + ' 个通过', (r.passed || 0) ? 'ok' : 'warn');
-      } catch(e){ toast('模型测活失败：' + e.message, 'bad'); }
-      finally { btn.disabled = false; btn.textContent = '逐个检测已选模型'; }
+        const task = await apiPost('/admin/tasks/probe-models', {pool_id: id, models: models.slice(0, 20)});
+        renderProbeTaskBar(task);
+        pollProbeTask(task.id);
+        toast('已创建异步探测任务 ' + task.id + '（刷新页面可恢复进度）', 'ok');
+      } catch(e){
+        toast('创建探测任务失败：' + e.message, 'bad');
+        btn.disabled = false; btn.textContent = '逐个检测已选模型';
+      }
     };
+    if($('btnCancelProbeTask')) $('btnCancelProbeTask').onclick = async () => {
+      if(!ACTIVE_PROBE_TASK_ID) return;
+      try {
+        const task = await apiPost('/admin/tasks/' + encodeURIComponent(ACTIVE_PROBE_TASK_ID) + '/cancel', {});
+        renderProbeTaskBar(task);
+        toast('已发送取消请求', 'warn');
+      } catch(e){ toast('取消失败：' + e.message, 'bad'); }
+    };
+    if($('btnDismissRiskConfirm')) $('btnDismissRiskConfirm').onclick = () => {
+      PENDING_RISK_SAVE = null;
+      $('pvRiskConfirmBox').hidden = true;
+    };
+    if($('btnConfirmRiskSave')) $('btnConfirmRiskSave').onclick = async () => {
+      if(!PENDING_RISK_SAVE) return;
+      const p = PENDING_RISK_SAVE;
+      const ok = await saveProvidersList(p.nextList, p.okMsg, {confirm_preview_id: p.preview_id, base_revision: p.base_revision});
+      if(ok) $('provDrawer').hidden = true;
+    };
+    if($('btnCpFresh')) $('btnCpFresh').onclick = (ev) => {
+      ev.stopPropagation();
+      renderCpFreshnessUi();
+      $('cpFreshPop').hidden = !$('cpFreshPop').hidden;
+    };
+    if($('btnCpFreshRetryAll')) $('btnCpFreshRetryAll').onclick = () => {
+      $('cpFreshPop').hidden = true;
+      refreshAll().then(() => toast('全部模块已刷新', 'ok')).catch(e => toast(e.message, 'bad'));
+    };
+    if($('cpFreshList')) $('cpFreshList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-cp-retry]');
+      if(!btn) return;
+      loadCore().then(() => toast('已重试加载核心模块', 'ok')).catch(err => toast(err.message, 'bad'));
+    });
+    document.addEventListener('click', e => {
+      if($('cpFreshPop') && !$('cpFreshPop').hidden && !e.target.closest('#cpTopBar')){
+        $('cpFreshPop').hidden = true;
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if(!document.hidden && $('panelGate').hidden && STATE.autoRefresh){
+        refreshAll().catch(() => {});
+      }
+    });
+    if($('btnCpRev')) $('btnCpRev').onclick = openRevisionDrawer;
+    if($('btnCloseRevDrawer')) $('btnCloseRevDrawer').onclick = () => { $('revisionDrawer').hidden = true; };
+    if($('btnCloseRevDrawerFt')) $('btnCloseRevDrawerFt').onclick = () => { $('revisionDrawer').hidden = true; };
+    if($('btnReloadRevs')) $('btnReloadRevs').onclick = loadRevisionsList;
+    if($('btnCancelRevPreview')) $('btnCancelRevPreview').onclick = () => { ACTIVE_RBK_PREVIEW = null; $('revPreviewBox').hidden = true; };
+    if($('revListWrap')) $('revListWrap').addEventListener('click', e => {
+      const btn = e.target.closest('[data-rev-preview]');
+      if(btn) requestRollbackPreview(btn.dataset.revPreview);
+    });
+    if($('btnApplyRollback')) $('btnApplyRollback').onclick = async () => {
+      if(!ACTIVE_RBK_PREVIEW) return;
+      const p = ACTIVE_RBK_PREVIEW;
+      const btn = $('btnApplyRollback');
+      btn.disabled = true; btn.textContent = '回退中…';
+      try {
+        const res = await apiPost('/admin/revisions/' + encodeURIComponent(p.target_revision) + '/rollback', {
+          base_revision: p.base_revision,
+          preview_id: p.preview_id,
+        });
+        CP_CONFIG_REV = Number(res.config_revision || CP_CONFIG_REV);
+        ACTIVE_RBK_PREVIEW = null;
+        $('revPreviewBox').hidden = true;
+        toast('已安全回退至 r#' + p.target_revision + '（生成新版本 r#' + CP_CONFIG_REV + '）', 'ok');
+        await Promise.all([loadRevisionsList(), refreshAll()]);
+      } catch(e){
+        toast('回退失败：' + e.message, 'bad');
+        if(e.status === 409) loadRevisionsList();
+      } finally {
+        btn.disabled = false; btn.textContent = '确认安全回退';
+      }
+    };
+    if($('btnTrJumpLogs')) $('btnTrJumpLogs').onclick = () => {
+      const rid = (STATE.activeTrace && STATE.activeTrace.request_id) || '';
+      if(!rid) return;
+      $('traceDrawer').hidden = true;
+      LOG_REQ_ID_FILTER = rid;
+      $('logSearch').value = rid;
+      goTab('requests');
+      const sec = $('logsViewport');
+      if(sec) sec.scrollIntoView({behavior: 'smooth', block: 'center'});
+      loadLogs();
+    };
+    if($('logSearch')) $('logSearch').addEventListener('input', () => { LOG_REQ_ID_FILTER = ''; });
+    if($('logsViewport')) $('logsViewport').addEventListener('click', e => {
+      const btn = e.target.closest('[data-open-journey]');
+      if(btn) openJourneyById(btn.dataset.openJourney);
+    });
     $('btnSaveProv').onclick = async () => {
       const id = $('pvId').value.trim();
       const base_url = $('pvBase').value.trim().replace(/\/+$/, '');
