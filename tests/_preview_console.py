@@ -270,7 +270,11 @@ def recent(query):
     limit = number(query, "limit", 20, 1, 100)
     pages = max(1, math.ceil(len(rows) / limit))
     page = min(number(query, "page", 1, 1, 100000), pages)
-    return {"rows": rows[(page - 1) * limit:page * limit], "total": len(rows),
+    page_rows = [dict(r) for r in rows[(page - 1) * limit:page * limit]]
+    if page == 1 and page_rows:
+        page_rows[0]["request_id"] = "gw_demo_0001"
+        page_rows[0]["route_summary"] = "intl→fallback:cn · 2次尝试"
+    return {"rows": page_rows, "total": len(rows),
             "page": page, "limit": limit, "total_pages": pages,
             "scanned": scanned, "total_exact": True}
 

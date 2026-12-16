@@ -4389,6 +4389,29 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     }).join('');
   }
 
+  let ROUTE_EXPLAIN_SEQ = 0;
+
+  function renderBackendRouteExplain(res){
+    const dec = (res && res.decision) || {};
+    const steps = (res && res.steps) || [];
+    const ok = !!dec.allowed;
+    const head = '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
+      '<span class="badge ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '允许放行' : '拦截阻断') + '</span>' +
+      '<span class="badge accent">后端真实决策内核 · Dry-Run（未发上游请求）</span>' +
+      '<span class="badge mono">r#' + esc(res.config_revision != null ? res.config_revision : 0) + '</span>' +
+      '<span class="muted" style="font-size:11px">当前运行态快照</span>' +
+    '</div>';
+    const summary = ok
+      ? ('<div style="font-size:12.5px;margin-bottom:8px">目标：<b>' + esc(dec.target_name || dec.target_id || dec.realm || '—') + '</b>（<span class="mono">' + esc(dec.target_type || '') + '</span> · 模型 <b class="mono">' + esc(dec.resolved_model || '') + '</b> · 可用账号/密钥 <b>' + esc(dec.available_accounts != null ? dec.available_accounts : 0) + '</b>）</div>')
+      : ('<div style="font-size:12.5px;color:var(--bad);margin-bottom:8px"><b>阻断原因：</b>' + esc(dec.blocked_reason || '不可路由') + '</div>');
+    const stepHtml = '<div class="jrn-list">' + steps.map(s => {
+      const cls = s.status === 'block' ? 'is-fail' : (s.status === 'rewrite' ? 'is-retry' : '');
+      const bCls = s.status === 'block' ? 'bad' : (s.status === 'match' ? 'ok' : (s.status === 'rewrite' ? 'warn' : ''));
+      return '<div class="jrn-item ' + cls + '"><div><span class="badge ' + bCls + ' mono">' + esc(s.step) + '</span> ' + esc(s.summary || '') + '</div></div>';
+    }).join('') + '</div>';
+    return head + summary + stepHtml;
+  }
+
   function renderRouteSim(){
     populateContractKeys();
     renderContractsList();
@@ -4396,12 +4419,28 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if(!out) return;
     const raw = ($('routeSimInput').value || '').trim();
     if(!raw){
-      out.innerHTML = '<span class="muted">输入模型名即可实时透视 Key 权限、别名解析、能力约束、目标出口与健康度（纯本地无副作用演算）。</span>';
+      out.innerHTML = '<span class="muted">输入模型名即可通过后端真实决策内核（Dry-Run）实时透视别名解析、Key 白名单、外部渠道匹配、账号快照与回退资格。</span>';
       return;
     }
     const keyId = $('rcKeySel') ? $('rcKeySel').value : '';
     const capReq = $('rcCapReq') ? $('rcCapReq').value : '';
-    out.innerHTML = evaluateRouteContract(raw, keyId, capReq).html;
+    const localHtml = evaluateRouteContract(raw, keyId, capReq).html;
+    out.innerHTML = localHtml;
+    const seq = ++ROUTE_EXPLAIN_SEQ;
+    const caps = capReq ? [capReq] : [];
+    const expRealm = (STATE.viewRealm && STATE.viewRealm !== 'all') ? STATE.viewRealm : '';
+    apiPost('/admin/route/explain', {
+      model: raw,
+      key_id: keyId || '',
+      explicit_realm: expRealm,
+      protocol: 'openai',
+      capabilities: caps,
+    }).then(res => {
+      if(seq !== ROUTE_EXPLAIN_SEQ) return;
+      out.innerHTML = renderBackendRouteExplain(res);
+    }).catch(() => {
+      // 只读预览环境或旧版后端时优雅保留本地静态推演，不误报红错
+    });
   }
 
   let PROV_DRAFT_KEYS = [];
@@ -4851,10 +4890,16 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const msSub = (ttftPill || r.tokens_per_sec > 0)
         ? ('<div style="display:flex;gap:4px;justify-content:flex-end;align-items:center;margin-top:2px">' + ttftPill + (r.tokens_per_sec > 0 ? ('<span class="muted" style="font-size:10.5px">' + Number(r.tokens_per_sec).toFixed(1) + ' t/s</span>') : '') + '</div>')
         : '';
+      const routeSub = (r.route_summary || r.request_id)
+        ? ('<div class="muted" style="font-size:10.5px;margin-top:2px;display:flex;gap:5px;flex-wrap:wrap;align-items:center">' +
+            (r.route_summary ? ('<span>' + esc(r.route_summary) + '</span>') : '') +
+            (r.request_id ? ('<span class="mono" style="opacity:.75">' + esc(String(r.request_id).slice(0, 14)) + '…</span>') : '') +
+           '</div>')
+        : '';
       return '<tr class="clickable-row" data-trace-idx="' + i + '" title="点击展开全链路 Trace 透视">' +
         '<td class="mono muted">' + esc(tm) + '</td>' +
         '<td>' + realmBadge(r.realm || 'intl') + '</td>' +
-        '<td class="mono"><b>' + esc(r.model || '—') + '</b>' + (r.reasoning_effort ? ' <span class="badge think">' + esc(r.reasoning_effort) + '</span>' : '') + '</td>' +
+        '<td class="mono"><b>' + esc(r.model || '—') + '</b>' + (r.reasoning_effort ? ' <span class="badge think">' + esc(r.reasoning_effort) + '</span>' : '') + routeSub + '</td>' +
         '<td>' + acctBadgeHtml(r.account) + '</td>' +
         '<td class="muted">' + esc(r.key_name || '—') + '</td>' +
         '<td>' + badge + '</td>' +
@@ -5144,6 +5189,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       {k: '传输模式 / 思考档位', v: (row.stream === false ? '非流式' : 'SSE 流式') + (row.reasoning_effort ? (' · ' + row.reasoning_effort) : '')},
       {k: '积分与估算成本', v: (row.credit != null ? fmtCred(row.credit) + ' 积分' : '—') + (row.cost_cny != null ? (' · ¥' + Number(row.cost_cny).toFixed(4)) : '')},
     ];
+    if(row.route_summary) kv.push({k: '路由与尝试摘要', v: row.route_summary});
     $('trMetaGrid').innerHTML = kv.map(x => '<div><div class="k">' + esc(x.k) + '</div><div class="v">' + esc(x.v) + '</div></div>').join('');
     renderJourneyIntoTrace(row.request_id || '');
 

@@ -1693,7 +1693,7 @@ def _best_cached_tokens(usage):
 def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_ms=None, fp=None,
                 account=None, outcome="completed", key=None, effort=None,
                 requested_model=None, realm=None, proxy_slot=None, proxy_exit=None,
-                kind="chat", media=None):
+                kind="chat", media=None, request_id="", route_summary=""):
     """Record one finished request as exactly one JSONL row.
 
     A request without a usage block still gets a row (flagged usage_missing):
@@ -1783,6 +1783,10 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
     if fields.get("prompt_tokens", 0) > 0:
         row["cache_hit_pct"] = round(fields.get("cached_tokens", 0) * 100.0
                                      / fields["prompt_tokens"], 1)
+    if request_id:
+        row["request_id"] = str(request_id)
+    if route_summary:
+        row["route_summary"] = wb_control_plane.sanitize_summary(route_summary, 80)
     _persist_usage(row, "usage persist failed")
     try:
         t_tokens = fields.get("total_tokens", 0)
@@ -1793,13 +1797,14 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
         key_tag = f" key={key_label(key)}" if key else ""
         speed_tag = f" {row.get('tokens_per_sec', 0)}t/s" if row.get("tokens_per_sec") else ""
         miss_tag = " usage=missing" if usage_missing else ""
+        req_tag = f" [req={request_id}]" if request_id else ""
         if kind == "chat":
-            log(f"chat done: model={model}{acc_tag}{egress_tag}{key_tag}{dur} tokens={t_tokens} (in={fields.get('prompt_tokens',0)} out={fields.get('completion_tokens',0)}){speed_tag}{miss_tag}", tag="chat")
+            log(f"chat done: model={model}{acc_tag}{egress_tag}{key_tag}{dur} tokens={t_tokens} (in={fields.get('prompt_tokens',0)} out={fields.get('completion_tokens',0)}){speed_tag}{miss_tag}{req_tag}", tag="chat")
         else:
             # 媒体请求没有 token 概念，日志行只说"谁的哪个模型、花了多少、用多久"，
             # 并用 kind 当 tag，这样「运行日志」页能单独筛出媒体。
             credit_tag = (" %.2f 积分" % fields["credit"]) if fields.get("credit") else ""
-            log(f"{kind} done: model={model}{acc_tag}{egress_tag}{key_tag}{dur}{credit_tag}", tag=kind)
+            log(f"{kind} done: model={model}{acc_tag}{egress_tag}{key_tag}{dur}{credit_tag}{req_tag}", tag=kind)
     except Exception:
         pass
     return row
@@ -1819,6 +1824,10 @@ def record_upstream_usage(upstream, requested_model, usage, **kwargs):
     if account is not None:
         kwargs.setdefault("proxy_slot", account.proxy_slot)
         kwargs.setdefault("proxy_exit", egress_exit(account.proxy))
+    if getattr(upstream, "_wb_request_id", None):
+        kwargs.setdefault("request_id", upstream._wb_request_id)
+    if getattr(upstream, "_wb_route_summary", None):
+        kwargs.setdefault("route_summary", upstream._wb_route_summary)
     record_usage(billed_model, usage, requested_model=requested_model, **kwargs)
 
 
@@ -1869,7 +1878,7 @@ def upstream_failure_response(handler, model, exc, t_start, key_id=None):
 def record_error(model, status, message, elapsed_ms=None, account=None,
                  usage=None, stream=None, ttft_ms=None, gen_ms=None, fp=None,
                  outcome="failed", key=None, realm=None, proxy_slot=None,
-                 proxy_exit=None, effort=None):
+                 proxy_exit=None, effort=None, request_id="", route_summary=""):
     """Record one failed request as exactly one JSONL row.
 
     Passing the account uid records which account the request was bound to, so
@@ -1923,6 +1932,10 @@ def record_error(model, status, message, elapsed_ms=None, account=None,
     row["key"] = key or ""
     if effort:
         row["reasoning_effort"] = effort
+    if request_id:
+        row["request_id"] = str(request_id)
+    if route_summary:
+        row["route_summary"] = wb_control_plane.sanitize_summary(route_summary, 80)
     _persist_usage(row, "error persist failed")
     dur = f" {elapsed_ms:.0f}ms" if elapsed_ms is not None else ""
     # 账号与终态也带上看板日志。上面那段本来就把 account 写进了 JSONL，但日志
@@ -1931,7 +1944,8 @@ def record_error(model, status, message, elapsed_ms=None, account=None,
     acc_tag = f" acct={account[:8]}" if account else ""
     egress_tag = (f" slot={proxy_slot} egress={proxy_exit}"
                   if proxy_slot or proxy_exit else "")
-    log(f"request error: model={model}{dur}{acc_tag}{egress_tag} status={status} outcome={outcome} msg={str(message)[:180]}",
+    req_tag = f" [req={request_id}]" if request_id else ""
+    log(f"request error: model={model}{dur}{acc_tag}{egress_tag} status={status} outcome={outcome} msg={str(message)[:180]}{req_tag}",
         level="ERROR", tag="chat")
     return row
 def _pct(values, q):
@@ -12223,7 +12237,7 @@ def runtime_settings_view():
         "accounts_dir": ACCOUNTS_DIR,
         "usage_dir": USAGE_DIR,
         "settings_file": wb_settings.settings_path(ACCOUNTS_DIR),
-        "version": "2.2.0",
+        "version": "2.1.2",
     }
 def current_account():
     """Account used for display purposes (health / usage summaries)."""
@@ -21825,7 +21839,7 @@ class Handler(BaseHTTPRequestHandler):
             super().finish()
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
             pass
-    server_version = "wb-proxy/2.2.0"
+    server_version = "wb-proxy/2.1.2"
     def log_message(self, fmt, *args):
         # 静默过滤前端看板高频定时心跳的正常 200 GET 请求（/logs、/usage、/accounts 轮询等）
         # 避免自增死循环刷屏与日志污染。遇 4xx/5xx 异常或所有非 GET 业务操作依然如实记录。
@@ -22831,7 +22845,7 @@ class Handler(BaseHTTPRequestHandler):
         info = {
             "ok": True,
             "service": "workbuddy2api-hub",
-            "version": getattr(self, "server_version", "wb-proxy/2.2.0").rsplit("/", 1)[-1],
+            "version": getattr(self, "server_version", "wb-proxy/2.1.2").rsplit("/", 1)[-1],
             "panel_password_is_default": wb_settings.panel_password_is_default(ACCOUNTS_DIR),
             # Report the realm actually in use; this used to be the
             # literal "intl" and drifted from the panel switch.
@@ -23153,6 +23167,66 @@ class Handler(BaseHTTPRequestHandler):
         if not self._panel_ok():
             return self._json(401, {"error": {"code": "unauthorized", "message": "panel password required"}})
         cp = self._cp()
+        if path == "/admin/route/explain":
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            try:
+                aliases = wb_settings.effective_model_aliases(ACCOUNTS_DIR)
+            except Exception:
+                aliases = {}
+            try:
+                keys = configured_keys()
+            except Exception:
+                keys = []
+            try:
+                pools = wb_egg_pools.load(ACCOUNTS_DIR).get("pools", [])
+            except Exception:
+                pools = []
+            acct_views = []
+            try:
+                if POOL:
+                    for a in POOL.all_accounts():
+                        acct_views.append({
+                            "uid": a.uid,
+                            "realm": a.realm,
+                            "enabled": a.enabled,
+                            "reserveBlocked": bool(getattr(a, "reserve_blocked", False)),
+                            "dailyLimitBlocked": bool(getattr(a, "daily_limit_blocked", False)),
+                            "creditLimitReached": bool(getattr(a, "credit_limit_reached", False)),
+                        })
+            except Exception:
+                acct_views = []
+            try:
+                ca_enabled = bool(wb_codearts.is_enabled(ACCOUNTS_DIR))
+            except Exception:
+                ca_enabled = False
+            catalog_models = []
+            try:
+                for rlm in ("intl", "cn"):
+                    for m in catalog_models_for_realm(rlm):
+                        if isinstance(m, dict):
+                            item = dict(m)
+                            item.setdefault("realm", rlm)
+                            catalog_models.append(item)
+            except Exception:
+                catalog_models = []
+            try:
+                res = wb_control_plane.plan_route(
+                    payload,
+                    config_revision=cp.revisions.current_revision(),
+                    default_realm=CURRENT_REALM,
+                    model_aliases=aliases,
+                    api_keys=keys,
+                    egg_pools=pools,
+                    accounts=acct_views,
+                    models_catalog=catalog_models,
+                    codearts_enabled=ca_enabled,
+                )
+            except wb_control_plane.ControlPlaneError as exc:
+                return self._cp_error(exc)
+            return self._json(200, res)
+
         if path == "/admin/tasks/probe-models":
             payload = self._payload_or_error()
             if payload is None:
@@ -28755,6 +28829,28 @@ class Handler(BaseHTTPRequestHandler):
             self._client_model = ""
         _apply_model_aliases(payload, aliases)
         _apply_background_model_alias(payload)
+        # 主对话链路统一建立控制面旅程（1 个入站 HTTP 请求 = 1 个服务端 gw_... ID）
+        _cp = self._cp()
+        _rid = getattr(self, "_wb_request_id", "") or wb_control_plane.generate_request_id()
+        _proto = "anthropic" if is_messages_route else ("openai_responses" if "responses" in path else "openai")
+        _jctx = wb_control_plane.RequestJourneyContext(
+            _rid, realm=CURRENT_REALM, protocol=_proto, model=str(payload.get("model") or "")
+        )
+        self._journey_ctx = _jctx
+        _cp.journeys.start_journey(
+            _rid,
+            protocol=_proto,
+            model=str(payload.get("model") or ""),
+            config_revision=_cp.revisions.current_revision(),
+            path=path,
+            method="POST",
+            key_label=(self.key_entry or {}).get("name", "") if isinstance(getattr(self, "key_entry", None), dict) else "",
+        )
+        if self._client_model and self._client_model != str(payload.get("model") or ""):
+            _cp.journeys.add_event(
+                _rid, "alias_rewrite", outcome="rewritten",
+                detail=f"{self._client_model} -> {payload.get('model')}",
+            )
         # 鸡蛋池（#3）：模型命中外部池时，整条请求原样转给池，不进账号体系。
         try:
             _egg_pool, _egg_upstream = wb_egg_pools.match_model(
@@ -28790,8 +28886,11 @@ class Handler(BaseHTTPRequestHandler):
                 message = ("Daily token quota exhausted for API key '%s' "
                            "(%d M per day used); it resets at local midnight"
                            % (key_name, _daily_limit_m))
+                _cp.journeys.add_event(_rid, "quota_guard", status=403, outcome="blocked", error_summary=message)
+                _cp.journeys.finish_journey(_rid, status=403, latency_ms=int((time.monotonic() - _jctx.started_monotonic) * 1000), outcome="blocked", error_summary=message)
                 record_error(payload.get("model") or "unknown", 403, message,
-                             stream=payload.get("stream"), key=self._key_id())
+                             stream=payload.get("stream"), key=self._key_id(),
+                             request_id=_rid, route_summary=_jctx.build_route_summary())
                 if is_messages_route:
                     return self._anthropic_error(403, message, "permission_error")
                 return self._error(403, message, "permission_error")
@@ -28801,8 +28900,11 @@ class Handler(BaseHTTPRequestHandler):
             key_name = (self.key_entry or {}).get("name") or self._key_id() or "当前 Key"
             message = ("Rate limit reached: API key '%s' reached its concurrency limit (%d in flight); retry shortly"
                        % (key_name, max_key_conc))
+            _cp.journeys.add_event(_rid, "concurrency_guard", status=429, outcome="blocked", error_summary=message)
+            _cp.journeys.finish_journey(_rid, status=429, latency_ms=int((time.monotonic() - _jctx.started_monotonic) * 1000), outcome="blocked", error_summary=message)
             record_error(payload.get("model") or "unknown", 429, message,
-                         stream=payload.get("stream"), key=self._key_id())
+                         stream=payload.get("stream"), key=self._key_id(),
+                         request_id=_rid, route_summary=_jctx.build_route_summary())
             # 什么时候能好说不了——取决于在飞的那个请求还要跑多久；但「过一小
             # 会儿再来」是确定的。给一个短窗口，别让客户端拿默认退避硬等。
             reset_at = time.time() + 2
@@ -28813,14 +28915,21 @@ class Handler(BaseHTTPRequestHandler):
                                reset_at=reset_at)
 
         try:
+            _cp.journeys.add_event(
+                _rid, "route_decision", outcome="workbuddy_main",
+                detail=f"realm={CURRENT_REALM} model={payload.get('model')}",
+            )
             if is_messages_route:
                 if path.endswith("/count_tokens"):
                     return self._handle_messages_count_tokens(payload)
                 if not _chat_slots.acquire(timeout=CHAT_SLOT_WAIT_SECONDS):
                     message = ("gateway is at its concurrent chat limit "
                                "(%d in flight); retry shortly" % MAX_CONCURRENT_CHAT)
+                    _cp.journeys.add_event(_rid, "slot_guard", status=503, outcome="blocked", error_summary=message)
+                    _cp.journeys.finish_journey(_rid, status=503, latency_ms=int((time.monotonic() - _jctx.started_monotonic) * 1000), outcome="blocked", error_summary=message)
                     record_error(payload.get("model") or "unknown", 503, message,
-                                 stream=payload.get("stream"), key=self._key_id())
+                                 stream=payload.get("stream"), key=self._key_id(),
+                                 request_id=_rid, route_summary=_jctx.build_route_summary())
                     return self._anthropic_error(503, message, "overloaded_error")
                 try:
                     return self._handle_messages(payload)
@@ -28830,6 +28939,7 @@ class Handler(BaseHTTPRequestHandler):
             # Take a slot for the duration; release it in finally so every early
             # return (including client disconnects) gives the slot back.
             if not _chat_slots.acquire(timeout=CHAT_SLOT_WAIT_SECONDS):
+                _cp.journeys.finish_journey(_rid, status=503, latency_ms=int((time.monotonic() - _jctx.started_monotonic) * 1000), outcome="blocked", error_summary="concurrent chat limit")
                 return self._error(503, "gateway is at its concurrent chat limit "
                                         "(%d in flight); retry shortly" % MAX_CONCURRENT_CHAT)
             try:
@@ -28837,6 +28947,12 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 _chat_slots.release()
         finally:
+            _cp.journeys.finish_journey(
+                _rid, status=200,
+                latency_ms=int((time.monotonic() - _jctx.started_monotonic) * 1000),
+                outcome="completed",
+            )
+            self._journey_ctx = None
             _release_key_slot(self.key_entry)
 
     def _dispatch_chat_post(self, path, payload):
@@ -29302,17 +29418,32 @@ class Handler(BaseHTTPRequestHandler):
                     }
             outcome = "failed" if pending_finish == "error" else "completed"
             if outcome == "failed":
+                _rid = getattr(self, "_wb_request_id", "")
+                _jctx = getattr(self, "_journey_ctx", None)
+                if _jctx:
+                    _jctx.note_attempt(realm=realm or "")
+                _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+                self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="failed", error_summary="upstream stream finished with error")
                 record_error(getattr(upstream, "_wb_billed_model", model), 502, "upstream stream finished with error",
                              elapsed_ms=wall, account=account.uid,
                              usage=last_usage, stream=True, ttft_ms=first_ms,
                              gen_ms=(wall - first_ms) if first_ms is not None else None,
-                             fp=fp, outcome="failed", realm=realm, key=self._key_id())
+                             fp=fp, outcome="failed", realm=realm, key=self._key_id(),
+                             request_id=_rid, route_summary=_rsum)
             else:
+                _rid = getattr(self, "_wb_request_id", "")
+                _jctx = getattr(self, "_journey_ctx", None)
+                if _jctx:
+                    _jctx.note_attempt(realm=realm or "")
+                _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+                self._cp().journeys.add_event(_rid, "upstream_attempt", provider_id=realm or "workbuddy", key_id=(account.uid[:8] if account and account.uid else ""), status=200, outcome="streaming", latency_ms=first_ms or wall)
+                self._cp().journeys.finish_journey(_rid, status=200, latency_ms=wall, ttft_ms=first_ms, outcome="ok")
                 record_upstream_usage(upstream, model, last_usage, stream=True,
                              elapsed_ms=wall, ttft_ms=first_ms,
                              gen_ms=(wall - first_ms) if first_ms is not None else None,
                              fp=fp, account=account.uid, realm=realm,
-                             key=self._key_id(), effort=effort)
+                             key=self._key_id(), effort=effort,
+                             request_id=_rid, route_summary=_rsum)
             return
 
     def _chat_nonstream_response(self, upstream, model, fp, account, t_start, effort=None,
@@ -29328,8 +29459,15 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             if egress_on and egress_key:
                 wb_egress.note_transient(egress_key)
+            _rid = getattr(self, "_wb_request_id", "")
+            _jctx = getattr(self, "_journey_ctx", None)
+            if _jctx:
+                _jctx.note_attempt(realm=realm or "")
+            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+            self._cp().journeys.finish_journey(_rid, status=502, latency_ms=int((time.time() - t_start) * 1000), outcome="error", error_summary=str(exc))
             record_error(model, 502, str(exc), elapsed_ms=int((time.time() - t_start) * 1000),
-                         account=account.uid, realm=realm, key=self._key_id())
+                         account=account.uid, realm=realm, key=self._key_id(),
+                         request_id=_rid, route_summary=_rsum)
             return self._error(502, f"upstream stream error: {exc}")
         finally:
             try:
@@ -29345,11 +29483,19 @@ class Handler(BaseHTTPRequestHandler):
         first_at = result.get("first_chunk_at")
         # Measured from request arrival so streaming and non-streaming are comparable.
         first_ms = int((first_at - t_start) * 1000) if first_at else None
+        _rid = getattr(self, "_wb_request_id", "")
+        _jctx = getattr(self, "_journey_ctx", None)
+        if _jctx:
+            _jctx.note_attempt(realm=realm or "")
+        _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+        self._cp().journeys.add_event(_rid, "upstream_attempt", provider_id=realm or "workbuddy", key_id=(account.uid[:8] if account and account.uid else ""), status=200, outcome="ok", latency_ms=wall)
+        self._cp().journeys.finish_journey(_rid, status=200, latency_ms=wall, ttft_ms=first_ms, outcome="ok")
         record_upstream_usage(upstream, model, result.get("usage"), stream=False,
                      elapsed_ms=wall, ttft_ms=first_ms,
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
                      fp=fp, account=account.uid, realm=realm,
-                     key=self._key_id(), effort=effort)
+                     key=self._key_id(), effort=effort,
+                     request_id=_rid, route_summary=_rsum)
         return self._json(200, result)
 
 # ---------------------------------------------------------------------------

@@ -210,6 +210,114 @@ class TestControlPlane(unittest.TestCase):
             interrupted = mgr2.get_task("prb_inflight_1")
             self.assertEqual(interrupted["status"], "interrupted")
 
+    def test_journey_finish_idempotent_and_context_summary(self):
+        js = cp.JourneyStore(max_entries=20)
+        rid = cp.generate_request_id()
+        js.start_journey(rid, protocol="openai", model="m-1", config_revision=3)
+        j1 = js.finish_journey(rid, status=429, latency_ms=111, outcome="blocked", error_summary="rate limited")
+        j2 = js.finish_journey(rid, status=200, latency_ms=999, outcome="ok")
+        self.assertEqual(j1["outcome"]["status"], 429)
+        self.assertEqual(j2["outcome"]["status"], 429)
+        completes = [e for e in j2["events"] if e["phase"] == "complete"]
+        self.assertEqual(len(completes), 1)
+
+        ctx = cp.RequestJourneyContext(rid, realm="intl", model="m-1")
+        ctx.note_attempt(realm="intl")
+        ctx.note_fallback("intl", "cn")
+        ctx.note_attempt(realm="cn")
+        summary = ctx.build_route_summary()
+        self.assertIn("intl→fallback:cn", summary)
+        self.assertIn("2次尝试", summary)
+        self.assertLessEqual(len(summary), 80)
+
+    def test_plan_route_validation_and_decisions(self):
+        # 1) 未知字段 / 非法枚举 返回 400
+        with self.assertRaises(cp.ControlPlaneError) as e1:
+            cp.plan_route({"model": "m1", "hack": 1})
+        self.assertEqual(e1.exception.status_code, 400)
+        with self.assertRaises(cp.ControlPlaneError) as e2:
+            cp.plan_route({"model": "m1", "explicit_realm": "mars"})
+        self.assertEqual(e2.exception.status_code, 400)
+
+        # 2) 空模型与未知 Key 返回 200 allowed=False
+        r_empty = cp.plan_route({"model": ""})
+        self.assertFalse(r_empty["decision"]["allowed"])
+        r_ukey = cp.plan_route({"model": "m1", "key_id": "missing"}, api_keys=[])
+        self.assertFalse(r_ukey["decision"]["allowed"])
+
+        # 3) 别名改写 + 外部池匹配
+        r_ext = cp.plan_route(
+            {"model": "fast-alias"},
+            config_revision=7,
+            model_aliases={"fast-alias": "ds/deepseek-chat"},
+            egg_pools=[{
+                "id": "deepseek", "name": "DeepSeek", "enabled": True, "prefix": "ds/",
+                "protocol": "openai", "keys": [{"id": "k1", "enabled": True}, {"id": "k2", "enabled": True}],
+                "key_policy": {"strategy": "round_robin", "failover_enabled": True},
+            }],
+        )
+        self.assertTrue(r_ext["decision"]["allowed"])
+        self.assertEqual(r_ext["decision"]["target_type"], "external_pool")
+        self.assertEqual(r_ext["decision"]["target_id"], "deepseek")
+        self.assertTrue(r_ext["decision"]["fallback_policy"]["eligible"])
+        self.assertEqual(r_ext["config_revision"], 7)
+
+        # 4) WorkBuddy intl -> cn 回退资格（隐式允许 vs 显式禁止）
+        accts = [
+            {"uid": "u1", "realm": "intl", "enabled": True, "dailyLimitBlocked": True},
+            {"uid": "u2", "realm": "cn", "enabled": True},
+        ]
+        r_imp = cp.plan_route({"model": "shared-m"}, default_realm="intl", accounts=accts)
+        self.assertTrue(r_imp["decision"]["fallback_policy"]["eligible"])
+        self.assertTrue(r_imp["decision"]["allowed"])  # 主出口无可用但满足 intl->cn 回退
+        self.assertEqual(r_imp["decision"]["skipped_reasons"].get("daily_limit_blocked"), 1)
+
+        r_exp = cp.plan_route({"model": "shared-m", "explicit_realm": "intl"}, default_realm="intl", accounts=accts)
+        self.assertFalse(r_exp["decision"]["fallback_policy"]["eligible"])
+        self.assertFalse(r_exp["decision"]["allowed"])
+
+        # 5) 目录静态能力阻断
+        r_cap = cp.plan_route(
+            {"model": "text-only", "capabilities": ["vision"]},
+            default_realm="cn",
+            accounts=accts,
+            models_catalog=[{"id": "text-only", "realm": "cn", "supports_vision": False}],
+        )
+        self.assertFalse(r_cap["decision"]["allowed"])
+
+    def test_record_usage_and_error_request_id_compat(self):
+        import wb_proxy
+        orig_dir = wb_proxy.USAGE_DIR
+        orig_log = wb_proxy.USAGE_LOG
+        with tempfile.TemporaryDirectory() as td:
+            wb_proxy.USAGE_DIR = td
+            wb_proxy.USAGE_LOG = os.path.join(td, "usage.jsonl")
+            try:
+                # 老签名位置参数调用继续兼容
+                r1 = wb_proxy.record_usage("m-old", {"prompt_tokens": 10, "completion_tokens": 5})
+                self.assertEqual(r1["model"], "m-old")
+                self.assertNotIn("request_id", r1)
+
+                # 新关键字参数写入 request_id 与脱敏 route_summary
+                r2 = wb_proxy.record_usage(
+                    "m-new", {"prompt_tokens": 20, "completion_tokens": 10},
+                    request_id="gw_test_1234567890abcdef",
+                    route_summary="intl→fallback:cn · 2次尝试",
+                )
+                self.assertEqual(r2["request_id"], "gw_test_1234567890abcdef")
+                self.assertEqual(r2["route_summary"], "intl→fallback:cn · 2次尝试")
+
+                r3 = wb_proxy.record_error(
+                    "m-err", 429, "rate limited",
+                    request_id="gw_err_abcdef1234567890",
+                    route_summary="intl · 1次尝试",
+                )
+                self.assertEqual(r3["request_id"], "gw_err_abcdef1234567890")
+                self.assertEqual(r3["route_summary"], "intl · 1次尝试")
+            finally:
+                wb_proxy.USAGE_DIR = orig_dir
+                wb_proxy.USAGE_LOG = orig_log
+
 
 if __name__ == "__main__":
     unittest.main()

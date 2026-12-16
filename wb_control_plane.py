@@ -269,6 +269,9 @@ class JourneyStore:
             entry = self._by_id.get(request_id)
             if not entry:
                 return None
+            # 终态收尾保证恰好一次（幂等，绝不重复追加 complete）
+            if entry.get("finished_at"):
+                return json.loads(json.dumps(entry))
             st = int(status or 0)
             state = outcome or ("ok" if 200 <= st < 400 else "error")
             entry["finished_at"] = utc_now_iso()
@@ -1201,3 +1204,440 @@ def get_control_plane(accounts_dir):
             cp = ControlPlane(key)
             _CP_CACHE[key] = cp
         return cp
+
+
+# ---------------------------------------------------------------------------
+# 6. 显式请求上下文 + 共享后端路由决策内核（Route Planner & Explain）
+# ---------------------------------------------------------------------------
+
+class RequestJourneyContext:
+    """单个入站 HTTP 请求的显式追踪上下文（绝不依赖线程局部状态）。"""
+
+    def __init__(self, request_id, *, realm="", protocol="openai", model=""):
+        self.request_id = str(request_id or "")
+        self.realm = str(realm or "")
+        self.protocol = str(protocol or "openai")
+        self.model = str(model or "")
+        self.attempts = 0
+        self.fallback_from = ""
+        self.fallback_to = ""
+        self.provider_id = ""
+        self.started_monotonic = time.monotonic()
+
+    def note_attempt(self, *, realm="", provider_id=""):
+        self.attempts += 1
+        if realm:
+            self.realm = str(realm)
+        if provider_id:
+            self.provider_id = str(provider_id)
+
+    def note_fallback(self, from_realm, to_realm):
+        self.fallback_from = str(from_realm or "")
+        self.fallback_to = str(to_realm or "")
+        if to_realm:
+            self.realm = str(to_realm)
+
+    def build_route_summary(self):
+        """生成 ≤80 字符的非敏感紧凑路由摘要，供持久化用量行使用。"""
+        if self.provider_id:
+            base = f"pool:{self.provider_id}"
+        elif self.fallback_from and self.fallback_to:
+            base = f"{self.fallback_from}→fallback:{self.fallback_to}"
+        elif self.realm:
+            base = self.realm
+        else:
+            base = "gateway"
+        if self.attempts > 0:
+            base = f"{base} · {self.attempts}次尝试"
+        return sanitize_summary(base, 80)
+
+
+_EXPLAIN_ALLOWED_KEYS = frozenset({"model", "key_id", "explicit_realm", "protocol", "capabilities"})
+_EXPLAIN_VALID_REALMS = frozenset({"", "intl", "cn", "codearts"})
+_EXPLAIN_VALID_PROTOCOLS = frozenset({"openai", "openai_responses", "anthropic", "gemini"})
+_EXPLAIN_VALID_CAPS = frozenset({"tools", "vision", "reasoning"})
+
+
+def validate_explain_input(payload):
+    """严格白名单校验 POST /admin/route/explain 请求体，非法输入抛 400。"""
+    if not isinstance(payload, dict):
+        raise ControlPlaneError("请求体必须是 JSON 对象", code="invalid_payload", status_code=400)
+    unknown = sorted(set(payload.keys()) - _EXPLAIN_ALLOWED_KEYS)
+    if unknown:
+        raise ControlPlaneError(
+            f"包含不支持的参数字段：{', '.join(unknown)}",
+            code="unknown_fields",
+            status_code=400,
+        )
+    model = payload.get("model", "")
+    if not isinstance(model, str):
+        raise ControlPlaneError("model 必须是字符串", code="invalid_model", status_code=400)
+    key_id = payload.get("key_id", "")
+    if key_id is None:
+        key_id = ""
+    if not isinstance(key_id, str):
+        raise ControlPlaneError("key_id 必须是字符串", code="invalid_key_id", status_code=400)
+    explicit_realm = payload.get("explicit_realm", "")
+    if explicit_realm is None:
+        explicit_realm = ""
+    if not isinstance(explicit_realm, str) or explicit_realm.strip().lower() not in _EXPLAIN_VALID_REALMS:
+        raise ControlPlaneError(
+            "explicit_realm 仅支持空值、intl、cn 或 codearts",
+            code="invalid_realm",
+            status_code=400,
+        )
+    protocol = payload.get("protocol", "openai")
+    if protocol is None or protocol == "":
+        protocol = "openai"
+    if not isinstance(protocol, str) or protocol.strip().lower() not in _EXPLAIN_VALID_PROTOCOLS:
+        raise ControlPlaneError(
+            "protocol 仅支持 openai、openai_responses、anthropic 或 gemini",
+            code="invalid_protocol",
+            status_code=400,
+        )
+    caps = payload.get("capabilities", [])
+    if caps is None:
+        caps = []
+    if not isinstance(caps, list) or any(not isinstance(c, str) for c in caps):
+        raise ControlPlaneError("capabilities 必须是字符串数组", code="invalid_capabilities", status_code=400)
+    clean_caps = []
+    for c in caps:
+        cn = c.strip().lower()
+        if cn not in _EXPLAIN_VALID_CAPS:
+            raise ControlPlaneError(
+                f"不支持的能力约束：{c}（仅支持 tools、vision、reasoning）",
+                code="invalid_capability",
+                status_code=400,
+            )
+        if cn not in clean_caps:
+            clean_caps.append(cn)
+    return {
+        "model": model.strip(),
+        "key_id": key_id.strip(),
+        "explicit_realm": explicit_realm.strip().lower(),
+        "protocol": protocol.strip().lower(),
+        "capabilities": clean_caps,
+    }
+
+
+def _match_wildcard_list(patterns, model_name):
+    import fnmatch
+    if not patterns:
+        return True
+    m_low = str(model_name or "").lower()
+    for pat in patterns:
+        p = str(pat or "").strip().lower()
+        if not p:
+            continue
+        if p == "*" or fnmatch.fnmatch(m_low, p):
+            return True
+    return False
+
+
+def plan_route(
+    req_input,
+    *,
+    config_revision=0,
+    default_realm="intl",
+    model_aliases=None,
+    api_keys=None,
+    egg_pools=None,
+    accounts=None,
+    models_catalog=None,
+    codearts_enabled=False,
+    single_realm_models=None,
+):
+    """共享后端确定性路由决策内核（纯内存快照推演，不发上游请求、不改配置）。
+
+    同时服务于：
+      - POST /admin/route/explain（前端 Route Contract Lab Dry-Run）
+      - 主链路派发决策说明与一致性单测
+    """
+    inp = validate_explain_input(req_input)
+    steps = []
+    req_model = inp["model"]
+    key_id = inp["key_id"]
+    explicit_realm = inp["explicit_realm"]
+    protocol = inp["protocol"]
+    capabilities = inp["capabilities"]
+
+    def _blocked_result(reason, *, resolved_model="", realm="", realm_source="none",
+                        target_type="blocked", target_id="", skipped=None, fallback_pol=None, cap_checks=None):
+        return {
+            "mode": "dry_run_backend_planner",
+            "snapshot_note": "current_runtime_snapshot",
+            "config_revision": int(config_revision or 0),
+            "steps": steps,
+            "decision": {
+                "allowed": False,
+                "blocked_reason": reason,
+                "requested_model": req_model,
+                "resolved_model": resolved_model or req_model,
+                "protocol": protocol,
+                "target_type": target_type,
+                "target_id": target_id,
+                "realm": realm,
+                "realm_source": realm_source,
+                "available_accounts": 0,
+                "skipped_reasons": skipped or {},
+                "fallback_policy": fallback_pol or {"eligible": False, "to_realm": "", "reason": reason},
+                "capability_checks": cap_checks or [],
+            },
+        }
+
+    # Step 1: 模型名必填校验（绝不静默推断默认模型）
+    if not req_model:
+        steps.append({"step": "input_check", "status": "block", "summary": "模型名为空，网关不会静默推断默认模型"})
+        return _blocked_result("模型名不能为空")
+
+    # Step 2: 模型别名改写
+    aliases = model_aliases if isinstance(model_aliases, dict) else {}
+    resolved_model = req_model
+    alias_hit = None
+    if req_model in aliases and str(aliases[req_model] or "").strip():
+        resolved_model = str(aliases[req_model]).strip()
+        alias_hit = f"{req_model} → {resolved_model}"
+        steps.append({"step": "alias_rewrite", "status": "rewrite", "summary": f"命中模型别名：{alias_hit}"})
+    else:
+        steps.append({"step": "alias_rewrite", "status": "pass", "summary": "未命中模型别名，保持原模型名"})
+
+    # Step 3: API Key 身份与模型白名单校验
+    key_entry = None
+    keys_list = api_keys if isinstance(api_keys, list) else []
+    if key_id:
+        for k in keys_list:
+            if isinstance(k, dict) and str(k.get("id") or "") == key_id:
+                key_entry = k
+                break
+        if key_entry is None:
+            steps.append({"step": "key_auth", "status": "block", "summary": f"未找到指定的 API Key（id={key_id}）"})
+            return _blocked_result("指定的 API Key 不存在或已被删除", resolved_model=resolved_model)
+        if key_entry.get("enabled") is False:
+            steps.append({"step": "key_auth", "status": "block", "summary": f"API Key（{key_entry.get('name') or key_id}）已停用"})
+            return _blocked_result("该 API Key 处于停用状态", resolved_model=resolved_model)
+        allowed_models = key_entry.get("models") or key_entry.get("allowed_models") or []
+        if allowed_models and not (_match_wildcard_list(allowed_models, req_model) or _match_wildcard_list(allowed_models, resolved_model)):
+            steps.append({
+                "step": "key_whitelist",
+                "status": "block",
+                "summary": f"Key 模型白名单拒绝了 {resolved_model}",
+            })
+            return _blocked_result(f"API Key 模型白名单不允许访问 {resolved_model}", resolved_model=resolved_model)
+        steps.append({
+            "step": "key_auth",
+            "status": "pass",
+            "summary": f"API Key（{key_entry.get('name') or key_id}）校验通过",
+        })
+    else:
+        steps.append({"step": "key_auth", "status": "info", "summary": "未指定 API Key，按默认网关策略推演"})
+
+    # Step 4: 外部聚合渠道匹配（前缀匹配优先，其次精确模型清单匹配）
+    pools = egg_pools if isinstance(egg_pools, list) else []
+    matched_pool = None
+    match_kind = ""
+    for p in pools:
+        if not isinstance(p, dict) or p.get("enabled") is False:
+            continue
+        pref = str(p.get("prefix") or "").strip()
+        if pref and (req_model.startswith(pref) or resolved_model.startswith(pref)):
+            matched_pool = p
+            match_kind = f"prefix:{pref}"
+            break
+    if matched_pool is None:
+        for p in pools:
+            if not isinstance(p, dict) or p.get("enabled") is False:
+                continue
+            p_models = [str(m) for m in (p.get("models") or [])]
+            if req_model in p_models or resolved_model in p_models:
+                matched_pool = p
+                match_kind = "exact_model"
+                break
+
+    if matched_pool is not None:
+        p_keys = matched_pool.get("keys") if isinstance(matched_pool.get("keys"), list) else []
+        active_keys = [k for k in p_keys if isinstance(k, dict) and k.get("enabled", True)]
+        has_any_key = bool(active_keys) or bool(matched_pool.get("has_api_key")) or bool(matched_pool.get("api_key"))
+        kp = matched_pool.get("key_policy") if isinstance(matched_pool.get("key_policy"), dict) else {}
+        strat = kp.get("strategy") or "primary"
+        fo = bool(kp.get("failover_enabled"))
+        steps.append({
+            "step": "external_pool_match",
+            "status": "match",
+            "summary": f"命中外部渠道「{matched_pool.get('name') or matched_pool.get('id')}」（{match_kind}，策略 {strat}）",
+        })
+        fb_pol = {
+            "eligible": fo and len(active_keys) > 1,
+            "to_realm": "",
+            "reason": (
+                f"渠道内已开启首字节前 401/402/429 自动切 Key（共 {len(active_keys)} 把启用密钥）"
+                if (fo and len(active_keys) > 1)
+                else "外部渠道仅在渠道内支持多 Key 切活，不自动跨回 WorkBuddy 出口"
+            ),
+        }
+        steps.append({"step": "fallback_policy", "status": "info", "summary": fb_pol["reason"]})
+        return {
+            "mode": "dry_run_backend_planner",
+            "snapshot_note": "current_runtime_snapshot",
+            "config_revision": int(config_revision or 0),
+            "steps": steps,
+            "decision": {
+                "allowed": True,
+                "blocked_reason": "",
+                "requested_model": req_model,
+                "resolved_model": resolved_model,
+                "protocol": str(matched_pool.get("protocol") or protocol),
+                "target_type": "external_pool",
+                "target_id": str(matched_pool.get("id") or ""),
+                "target_name": str(matched_pool.get("name") or matched_pool.get("id") or ""),
+                "realm": "external",
+                "realm_source": f"egg_pool:{match_kind}",
+                "available_accounts": len(active_keys) if p_keys else (1 if has_any_key else 0),
+                "skipped_reasons": {},
+                "fallback_policy": fb_pol,
+                "capability_checks": [
+                    {"capability": c, "supported": None, "note": "外部渠道静态能力以目标上游为准"}
+                    for c in capabilities
+                ],
+            },
+        }
+    steps.append({"step": "external_pool_match", "status": "pass", "summary": "未命中外部聚合渠道，进入内置出口路由"})
+
+    # Step 5: 出口（realm）判定（优先级：显式 realm > Key 绑定 > 默认出口）
+    key_realm = str((key_entry or {}).get("realm") or "").strip().lower()
+    if explicit_realm:
+        chosen_realm = explicit_realm
+        realm_source = "explicit_request"
+    elif key_realm and key_realm != "all":
+        chosen_realm = key_realm
+        realm_source = "key_binding"
+    else:
+        chosen_realm = str(default_realm or "intl").strip().lower() or "intl"
+        realm_source = "gateway_default"
+
+    if chosen_realm == "codearts" and not codearts_enabled:
+        steps.append({"step": "realm_select", "status": "block", "summary": "目标出口为 CodeArts，但当前网关未启用 CodeArts"})
+        return _blocked_result("CodeArts 出口未启用", resolved_model=resolved_model, realm=chosen_realm, realm_source=realm_source)
+
+    steps.append({
+        "step": "realm_select",
+        "status": "match",
+        "summary": f"选定出口 {chosen_realm}（来源：{realm_source}）",
+    })
+
+    # Step 6: 账号池可用性快照（按当前状态分类统计跳过原因，不泄露完整 UID）
+    acct_list = accounts if isinstance(accounts, list) else []
+    key_acct_allow = set(str(x) for x in ((key_entry or {}).get("accounts") or []) if str(x))
+
+    def _inspect_realm_accounts(target_r):
+        avail = 0
+        skipped = {}
+        for a in acct_list:
+            if not isinstance(a, dict):
+                continue
+            if str(a.get("realm") or "intl").lower() != target_r:
+                continue
+            if key_acct_allow and str(a.get("uid") or a.get("id") or "") not in key_acct_allow:
+                skipped["not_in_key_whitelist"] = skipped.get("not_in_key_whitelist", 0) + 1
+                continue
+            if a.get("enabled") is False:
+                skipped["disabled"] = skipped.get("disabled", 0) + 1
+                continue
+            if a.get("reserveBlocked"):
+                skipped["reserve_blocked"] = skipped.get("reserve_blocked", 0) + 1
+                continue
+            if a.get("dailyLimitBlocked"):
+                skipped["daily_limit_blocked"] = skipped.get("daily_limit_blocked", 0) + 1
+                continue
+            if a.get("creditLimitReached"):
+                skipped["credit_limit_reached"] = skipped.get("credit_limit_reached", 0) + 1
+                continue
+            avail += 1
+        return avail, skipped
+
+    avail_cnt, skipped_reasons = _inspect_realm_accounts(chosen_realm)
+    if avail_cnt <= 0:
+        steps.append({
+            "step": "account_pool",
+            "status": "block",
+            "summary": f"出口 {chosen_realm} 当前无可用账号（跳过原因：{skipped_reasons or '无已导入账号'}）",
+        })
+    else:
+        steps.append({
+            "step": "account_pool",
+            "status": "pass",
+            "summary": f"出口 {chosen_realm} 当前有 {avail_cnt} 个可用账号（实时快照）",
+        })
+
+    # Step 7: 目录静态能力校验
+    catalog = models_catalog if isinstance(models_catalog, list) else []
+    cat_entry = None
+    for m in catalog:
+        if isinstance(m, dict) and str(m.get("id") or "") in (resolved_model, req_model):
+            if str(m.get("realm") or chosen_realm).lower() == chosen_realm or cat_entry is None:
+                cat_entry = m
+    cap_checks = []
+    cap_blocked = False
+    cap_field_map = {"tools": "supports_tool_calls", "vision": "supports_vision", "reasoning": "supports_reasoning"}
+    for c in capabilities:
+        if cat_entry is None:
+            cap_checks.append({"capability": c, "supported": None, "note": "目录中无该模型静态声明"})
+        else:
+            sup = bool(cat_entry.get(cap_field_map[c]))
+            cap_checks.append({"capability": c, "supported": sup, "note": "目录静态支持" if sup else "目录声明不支持"})
+            if not sup:
+                cap_blocked = True
+    if capabilities:
+        steps.append({
+            "step": "capability_check",
+            "status": "block" if cap_blocked else "pass",
+            "summary": "静态能力不满足全部约束" if cap_blocked else f"目录静态能力满足 {', '.join(capabilities)}",
+        })
+
+    # Step 8: 既有 intl → cn 受限回退资格说明
+    single_set = set(single_realm_models or ())
+    if chosen_realm != "intl":
+        fb_pol = {"eligible": False, "to_realm": "", "reason": f"当前出口为 {chosen_realm}（内置自动回退仅支持 intl → cn）"}
+    elif explicit_realm:
+        fb_pol = {"eligible": False, "to_realm": "", "reason": "请求显式指定了出口，网关尊重用户意图不跨出口回退"}
+    elif key_realm and key_realm != "all":
+        fb_pol = {"eligible": False, "to_realm": "", "reason": f"API Key 已绑定出口 {key_realm}，不允许越权跨出口回退"}
+    elif resolved_model in single_set:
+        fb_pol = {"eligible": False, "to_realm": "", "reason": f"模型 {resolved_model} 为单出口专属模型，无法回退到 cn"}
+    else:
+        cn_avail, _ = _inspect_realm_accounts("cn")
+        if cn_avail > 0:
+            fb_pol = {"eligible": True, "to_realm": "cn", "reason": f"主出口限流或无可用账号时，可在首字节前自动回退到 cn（当前 {cn_avail} 个可用账号）"}
+        else:
+            fb_pol = {"eligible": False, "to_realm": "cn", "reason": "备用出口 cn 当前无可用账号，暂无法触发回退"}
+
+    steps.append({"step": "fallback_policy", "status": "info", "summary": fb_pol["reason"]})
+
+    # 综合放行判定（如果主出口无可用账号但满足 intl->cn 回退，仍可放行并提示将触发回退）
+    allowed = (avail_cnt > 0 or fb_pol["eligible"]) and not cap_blocked
+    blocked_reason = ""
+    if cap_blocked:
+        blocked_reason = "所选模型在目录中不支持请求的全部能力约束"
+    elif not allowed:
+        blocked_reason = f"出口 {chosen_realm} 无可用账号且不满足自动回退条件"
+
+    return {
+        "mode": "dry_run_backend_planner",
+        "snapshot_note": "current_runtime_snapshot",
+        "config_revision": int(config_revision or 0),
+        "steps": steps,
+        "decision": {
+            "allowed": allowed,
+            "blocked_reason": blocked_reason,
+            "requested_model": req_model,
+            "resolved_model": resolved_model,
+            "protocol": protocol,
+            "target_type": "codearts" if chosen_realm == "codearts" else "workbuddy",
+            "target_id": chosen_realm,
+            "realm": chosen_realm,
+            "realm_source": realm_source,
+            "available_accounts": avail_cnt,
+            "skipped_reasons": skipped_reasons,
+            "fallback_policy": fb_pol,
+            "capability_checks": cap_checks,
+        },
+    }
