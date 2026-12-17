@@ -1684,11 +1684,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
             </div>
             <div class="switch-row">
               <div><b>启用 Anthropic Messages 接口</b><span>支持 Claude Code 等客户端使用 /v1/messages</span></div>
-              <input type="checkbox" class="toggle" data-setting="anthropic_enabled">
+              <input type="checkbox" class="toggle" data-setting="enable_anthropic_messages">
             </div>
             <div class="switch-row">
               <div><b>跨出口回退（国际 → 国内）</b><span>国际版无可用账号时自动回退至国内版</span></div>
-              <input type="checkbox" class="toggle" data-setting="cross_realm_fallback">
+              <input type="checkbox" class="toggle" data-setting="realm_fallback_enabled">
             </div>
             <div class="switch-row">
               <div><b>国际版每日活跃自动打卡</b><span>由后台调度器按时段自动完成国际版活跃打卡</span></div>
@@ -1753,7 +1753,9 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <span class="muted" style="font-size:12px">示例模型</span>
-        <select class="select mono" id="connModelSel" style="flex:1;min-width:190px"></select>
+        <select class="select mono" id="connModelSel" style="flex:1;min-width:170px"></select>
+        <span class="muted" style="font-size:12px">网关 Key</span>
+        <select class="select mono" id="connKeySel" style="flex:1;min-width:160px"><option value="">占位符（留空或任填）</option></select>
       </div>
       <pre class="log-box" id="connCode" style="margin:0;white-space:pre-wrap;word-break:break-word;max-height:360px"></pre>
     </div>
@@ -1823,13 +1825,29 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-hd"><h3>添加静态 API Key 账号</h3><button type="button" class="btn sm" data-close="modalStaticKey">×</button></div>
     <div class="modal-bd">
-      <div class="field"><label for="skRealm">目标出口</label><select class="select" id="skRealm"><option value="intl">国际版 (Global)</option><option value="cn">国内版 (China)</option></select></div>
-      <div class="field"><label for="skKey">上游 API Key</label><input class="input" id="skKey" placeholder="粘贴上游 API Key"></div>
-      <div class="field"><label for="skNote">备注（可选）</label><input class="input" id="skNote" placeholder="例如：企业号 1"></div>
+      <div class="muted" style="font-size:12px">仅支持国内版（CodeBuddy 企业控制台签发的 <span class="mono">ck_</span> / <span class="mono">pt_</span> 静态密钥），保存时自动校验额度。</div>
+      <div class="field"><label for="skKey">CodeBuddy 静态 API Key</label><input class="input mono" id="skKey" placeholder="粘贴 ck_... 或 pt_... 密钥"></div>
+      <div class="field"><label for="skNote">备注昵称（可选）</label><input class="input" id="skNote" placeholder="例如：企业号 1"></div>
     </div>
     <div class="modal-ft">
       <button type="button" class="btn" data-close="modalStaticKey">取消</button>
       <button type="button" class="btn primary" id="btnSaveStaticKey">保存添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：扫描本机桌面端预览导入 -->
+<div class="modal-mask" id="modalDesktopImport" hidden>
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(620px,100%)">
+    <div class="modal-hd"><h3>扫描本机桌面端账号</h3><button type="button" class="btn sm" data-close="modalDesktopImport">×</button></div>
+    <div class="modal-bd">
+      <div class="muted" id="deskScanSummary" style="font-size:12.5px">正在扫描本机 WorkBuddy / CodeBuddy 客户端凭据…</div>
+      <div id="deskScanAtRest" hidden style="padding:8px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 10%,transparent);font-size:12px"></div>
+      <div id="deskScanList" style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto"></div>
+    </div>
+    <div class="modal-ft">
+      <button type="button" class="btn" data-close="modalDesktopImport">关闭</button>
+      <button type="button" class="btn primary" id="btnDeskImportAll" disabled>一键导入全部</button>
     </div>
   </div>
 </div>
@@ -2192,6 +2210,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       </div>
     </div>
     <div class="drawer-ft">
+      <button type="button" class="btn sm" id="btnAdClearCooldown">解除冷却</button>
       <button type="button" class="btn sm" id="btnAdRefreshCred">刷新积分</button>
       <button type="button" class="btn sm" id="btnAdTest">测活</button>
       <button type="button" class="btn sm primary" id="btnAdEdit">编辑账号配置</button>
@@ -2299,7 +2318,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     <div class="modal-hd">
       <h3>实时运行日志</h3>
       <div style="display:flex;gap:6px;align-items:center">
-        <a class="btn sm" href="/logs/export" target="_blank" rel="noopener noreferrer">导出 .log</a>
+        <button type="button" class="btn sm" id="btnExportLogs">导出 .log</button>
         <button type="button" class="btn sm" id="btnRefreshLogs">刷新</button>
         <button type="button" class="btn sm" data-close="modalLogs">×</button>
       </div>
@@ -2544,13 +2563,17 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     return data;
   }
 
-  async function apiPost(url, body){
+  async function apiPost(url, body, opts){
     const res = await fetch(url, {
       method: 'POST',
       headers: authHeaders({'Content-Type': 'application/json'}),
       body: JSON.stringify(body || {})
     });
-    if(res.status === 401){ showGate(); throw new Error('需要登录面板'); }
+    if(res.status === 401){
+      if(!(opts && opts.skipGateOn401)) showGate();
+      const data401 = await res.json().catch(() => ({}));
+      throw new Error((data401.error && data401.error.message) || '需要登录面板或当前密码错误');
+    }
     const data = await res.json().catch(() => ({}));
     if(!res.ok){
       const err = new Error((data.error && data.error.message) || ('HTTP ' + res.status));
@@ -2560,6 +2583,29 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       throw err;
     }
     return data;
+  }
+
+  async function downloadWithAuth(url, fallbackName){
+    try {
+      const res = await fetch(url, {headers: authHeaders()});
+      if(res.status === 401){ showGate(); toast('请先登录面板后再导出', 'warn'); return; }
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const blob = await res.blob();
+      const disp = res.headers.get('Content-Disposition') || '';
+      const m = disp.match(/filename="?([^"]+)"?/i);
+      const fname = (m && m[1]) || fallbackName;
+      const a = document.createElement('a');
+      const objUrl = URL.createObjectURL(blob);
+      a.href = objUrl;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+      toast('已开始下载 ' + fname, 'ok');
+    } catch(e){
+      toast('导出失败：' + e.message, 'bad');
+    }
   }
 
   function showGate(){ $('panelGate').hidden = false; }
@@ -2759,7 +2805,9 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     }
   }
 
-  const isAcctActive = a => a.enabled && !a.reserveBlocked && !a.dailyLimitBlocked && !a.creditLimitReached;
+  const isAcctActive = a => !!(a && a.enabled && !a.reserveBlocked && !a.dailyLimitBlocked && !a.creditLimitReached && !a.tokenExpired && !a.inCooldown && !a.breakerFor && !a.accountBanned);
+  const localTodayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const isAcctTodayActive = a => !!(a && String(a.lastDailyChat || '') === localTodayStr());
 
   async function loadCore(){
     return singleFlight('loadCore', async () => {
@@ -3320,7 +3368,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if(p.sampled >= 5 && p.success_rate_pct != null && Number(p.success_rate_pct) < 90){
       alerts.push({lvl: 'bad', text: '当前周期请求成功率偏低（' + p.success_rate_pct + '%）', act: 'requests-fail', actLbl: '查看失败记录'});
     }
-    const badProvs = (STATE.providers || []).filter(pr => pr.enabled !== false && pr.last_ok === false);
+    const badProvs = (STATE.providers || []).filter(pr => pr.enabled !== false && (pr.last_ok === false || (Array.isArray(pr.keys) && pr.keys.some(k => k.runtime && k.runtime.last_ok === false))));
     if(badProvs.length){
       alerts.push({lvl: 'warn', text: badProvs.length + ' 个已启用的外部聚合渠道最近测通失败', act: 'providers', actLbl: '去聚合渠道'});
     }
@@ -3425,9 +3473,17 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     const r = a.realm || 'intl';
     const active = isAcctActive(a);
     $('adRealmBadge').innerHTML = realmBadge(r);
+    const acctRestrictions = [];
+    if(a.accountBanned) acctRestrictions.push('账号封禁');
+    if(a.tokenExpired) acctRestrictions.push('凭证过期');
+    if(a.inCooldown) acctRestrictions.push('冷却中' + (a.cooldownLeft ? (' ' + Math.round(a.cooldownLeft) + 's') : ''));
+    if(a.breakerFor) acctRestrictions.push('熔断 ' + Math.round(a.breakerFor) + 's');
+    if(a.reserveBlocked) acctRestrictions.push('低于保底积分');
+    if(a.dailyLimitBlocked) acctRestrictions.push('达日限额');
+    if(a.creditLimitReached) acctRestrictions.push('额度耗尽');
     $('adStatusBadge').innerHTML = a.enabled === false
       ? '<span class="badge">已停用</span>'
-      : (active ? '<span class="badge ok">可用</span>' : '<span class="badge warn">受限 / 需关注</span>');
+      : (active ? '<span class="badge ok">可用</span>' : ('<span class="badge warn" title="' + esc(acctRestrictions.join(' · ')) + '">' + esc(acctRestrictions[0] || '受限 / 需关注') + '</span>'));
     $('adUid').textContent = String(a.uid || '');
     $('adName').textContent = resolveAcct(a.nickname || a.uid).name;
 
@@ -3445,7 +3501,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     const meta = [
       ['分组 / 权重', (a.group || '默认分组') + ' · 权重 ' + (a.weight ?? 1)],
       ['凭证有效期', a.expiresIn || '—'],
-      ['今日活跃', a.todayActive ? '已打卡 / 有调用' : '未打卡'],
+      ['今日活跃', isAcctTodayActive(a) ? '已打卡 / 有调用' : '未打卡'],
+      ['产品 / 池边界', (a.product || 'cli') + ' · ' + (a.poolScope || 'all') + (a.proxySlot ? (' · 槽位 ' + a.proxySlot) : '')],
       ['备注', a.note || '—'],
     ];
     $('adMetaGrid').innerHTML = meta.map(([k, v]) =>
@@ -3888,7 +3945,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       ['允许出口', realm ? realmName(realm) : '全部（跟随默认出口）'],
       ['模型白名单', (cfg && Array.isArray(cfg.models) && cfg.models.length) ? cfg.models.join(', ') : '不限模型'],
       ['绑定账号', (cfg && Array.isArray(cfg.accounts) && cfg.accounts.length) ? (cfg.accounts.length + ' 个指定账号') : '全池调度'],
-      ['并发 / 日 Token 上限', ((cfg && cfg.concurrency_limit) ? (cfg.concurrency_limit + ' 并发') : '不限并发') + ' · ' + ((cfg && cfg.daily_token_limit) ? fmtShort(cfg.daily_token_limit) : '不限日量')],
+      ['并发 / 日 Token 上限', ((cfg && cfg.concurrency_limit) ? (cfg.concurrency_limit + ' 并发') : '不限并发') + ' · ' + ((cfg && cfg.daily_token_limit) ? (cfg.daily_token_limit + 'M/日') : '不限日量')],
     ];
     $('kdAuthGrid').innerHTML = authItems.map(([k, v]) =>
       '<div class="trace-kv-item"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>'
@@ -3900,7 +3957,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       ['输入 Input', w && w.prompt_tokens != null ? fmtShort(w.prompt_tokens) : '—'],
       ['缓存 Cache', w && w.cached_tokens != null ? fmtShort(w.cached_tokens) : '—'],
       ['输出 Output', w && w.completion_tokens != null ? fmtShort(w.completion_tokens) : '—'],
-      ['成功率', w && w.success_rate_pct != null ? (w.success_rate_pct + '%') : '—'],
+      ['缓存命中率', w && w.cache_hit_pct != null ? (w.cache_hit_pct + '%') : '—'],
     ];
     $('kdTokGrid').innerHTML = tokItems.map(([k, v]) =>
       '<div class="trace-kv-item"><div class="k">' + esc(k) + '</div><div class="v num">' + esc(v) + '</div></div>'
@@ -4143,15 +4200,21 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     const sum = (STATE.tasksData && STATE.tasksData.summary) || {};
     $('tkStreak').textContent = sum.streak_days != null ? (sum.streak_days + ' 天') : '—';
     $('tkLottery').textContent = sum.lottery_chances != null ? fmt(sum.lottery_chances) : '—';
-    $('tkCat').textContent = sum.cat_state || '待执行';
+    $('tkCat').textContent = (sum.travel && sum.travel.state) || sum.cat_state || '待执行';
+    if($('swPreferFlash') && STATE.settings && STATE.settings.daily_chat_prefer_flash != null){
+      $('swPreferFlash').checked = !!STATE.settings.daily_chat_prefer_flash;
+    }
 
+    const TASK_NAMES = {checkin: '每日签到', travel: '猫猫旅行', streak: '连登抽奖', night: '夜猫子', daily_chat: '国际活跃', growth: '成长任务', account_add: '入库签到'};
     const rows = STATE.historyRows || [];
     if(!rows.length){
       $('historyBody').innerHTML = '<tr><td colspan="4" class="empty">暂无签到与活跃记录</td></tr>';
     } else {
       $('historyBody').innerHTML = rows.slice(0, 20).map(r => {
-        const tm = (r.iso || r.time || '').replace('T', ' ').slice(0, 19) || '—';
-        return '<tr><td class="mono muted">' + esc(tm) + '</td><td>' + esc(r.nickname || r.uid || '—') + '</td><td><span class="badge">' + esc(r.kind || r.type || '签到') + '</span></td><td>' + esc(r.msg || r.detail || (r.ok ? '成功' : '—')) + '</td></tr>';
+        const tm = (r.ts || r.iso || r.time || '').replace('T', ' ').slice(0, 19) || '—';
+        const tRaw = String(r.task || r.kind || r.type || 'checkin');
+        const tName = TASK_NAMES[tRaw] || tRaw;
+        return '<tr><td class="mono muted">' + esc(tm) + '</td><td>' + esc(r.nickname || r.uid || '—') + '</td><td><span class="badge">' + esc(tName) + '</span></td><td>' + esc(r.message || r.msg || r.detail || (r.ok ? '成功' : '—')) + '</td></tr>';
       }).join('');
     }
   }
@@ -4219,9 +4282,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
 
     const qd = STATE.qoderStatus;
     const qp = $('qoderPill');
-    if(qd && qd.online){
+    if(qd && (qd.ok || qd.online)){
+      let qPort = qd.port || 8791;
+      try { if(qd.sidecar_url) qPort = new URL(qd.sidecar_url).port || qPort; } catch(e){}
       qp.className = 'badge ok';
-      qp.textContent = 'Qoder 侧车在线 · 端口 ' + (qd.port || 8791);
+      qp.textContent = 'Qoder 侧车在线 · 端口 ' + qPort + (qd.logged_in ? '' : '（未登录）');
     } else {
       qp.className = 'badge';
       qp.textContent = 'Qoder 侧车未运行';
@@ -4359,7 +4424,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     const def = (keyCfg && keyCfg.realm) ? keyCfg.realm : (STATE.defaultRealm || 'intl');
     const defAccts = (STATE.accounts || []).filter(a => (a.realm || 'intl') === def);
     const okDef = defAccts.filter(isAcctActive).length;
-    const fb = !!(STATE.settings && STATE.settings.cross_realm_fallback);
+    const fb = !!(STATE.settings && STATE.settings.realm_fallback_enabled);
     const dis = STATE.modelDisabled.has(eff);
     if(dis){ ok = false; reasons.push('模型已在全局目录停用'); }
     if(okDef === 0 && !(def === 'intl' && fb)){ ok = false; reasons.push(realmName(def) + ' 当前无健康可用账号'); }
@@ -5049,13 +5114,28 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if(prev && uniq.includes(prev)) sel.value = prev;
   }
 
+  let CONN_KEY_REVEAL_CACHE = {};
+
+  function populateConnectKeys(){
+    const sel = $('connKeySel');
+    if(!sel) return;
+    const prev = sel.value;
+    const keys = (STATE.settings && STATE.settings.api_keys) || [];
+    sel.innerHTML = '<option value="">占位符（留空或任填）</option>' + keys.filter(k => k.enabled !== false).map(k =>
+      '<option value="' + esc(k.id || '') + '">' + esc((k.name || k.id) + (k.realm ? (' · ' + realmName(k.realm)) : '')) + '</option>'
+    ).join('');
+    if(prev && keys.some(k => String(k.id) === prev)) sel.value = prev;
+  }
+
   function renderConnectCode(){
     const base = location.origin + '/v1';
     const root = location.origin;
     const sel = $('connModelSel');
     if(sel && !sel.options.length) populateConnectModels();
     const model = (sel && sel.value) || (STATE.models[0] && STATE.models[0].id) || 'claude-sonnet-4-5';
-    const keyHint = '<你的网关 API Key 或留空>';
+    const kSel = $('connKeySel');
+    const chosenKid = kSel ? kSel.value : '';
+    const keyHint = (chosenKid && CONN_KEY_REVEAL_CACHE[chosenKid]) ? CONN_KEY_REVEAL_CACHE[chosenKid] : '<你的网关 API Key 或留空>';
     const enabledPools = (STATE.providers || []).filter(p => p.enabled !== false);
     const pfxSummary = enabledPools.length
       ? enabledPools.map(p => '  - ' + (p.name || p.id) + ': ' + (p.prefix ? ('前缀 "' + p.prefix + '模型名"') : ('精确模型 (' + (p.models || []).slice(0, 3).join(', ') + ')'))).join('\n')
@@ -5156,7 +5236,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       {k: '健康账号（国际 / 国内）', v: intl.filter(isAcctActive).length + '/' + intl.length + ' 国际 · ' + cn.filter(isAcctActive).length + '/' + cn.length + ' 国内'},
       {k: '出站 TLS 路线', v: (tls.last_route || '尚未请求') + '（桥 ' + (tls.bridge_state || 'off') + ' · 模式 ' + (tls.requested_mode || 'off') + '）'},
       {k: '聚合渠道与定时调度', v: provEn + ' 个已启用外部渠道 · 调度器' + (sch.enabled ? '运行中' : '已暂停')},
-      {k: '安全鉴权开关', v: 'API 鉴权：' + (s.require_api_key ? '已开启' : '未强制') + ' · 面板密码：' + (s.panel_auth_enabled ? '已开启' : '未设置')},
+      {k: '安全鉴权开关', v: 'API 鉴权：' + (s.auth_required ? '已开启' : '未强制') + ' · 面板密码：' + (s.panel_password_is_default ? '默认密码（建议修改）' : '已自定义')},
     ];
   }
 
@@ -5262,8 +5342,10 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         $('taskLogBox').textContent = r.logs.join('\n') || okMsg;
       }
       await refreshAll();
+      return r;
     } catch(e){
       toast(e.message, 'bad');
+      return false;
     } finally {
       if(btn) btn.disabled = false;
     }
@@ -5357,9 +5439,9 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         let buf = ''; txtEl.textContent = '';
         while(true){
           const {done, value} = await reader.read();
-          if(done) break;
-          buf += dec.decode(value, {stream: true});
-          const lines = buf.split('\n'); buf = lines.pop() || '';
+          if(value) buf += dec.decode(value, {stream: !done});
+          const lines = buf.split('\n');
+          buf = done ? '' : (lines.pop() || '');
           for(const raw of lines){
             const ln = raw.trim();
             if(!ln.startsWith('data:')) continue;
@@ -5374,6 +5456,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
               if(cc){ if(ttft == null) ttft = Math.round(performance.now() - t0); if(thinkWrap && !out) thinkWrap.open = false; out += cc; txtEl.textContent = out; bodyEl.scrollTop = bodyEl.scrollHeight; }
             } catch(e){}
           }
+          if(done) break;
         }
       } else {
         const obj = await res.json();
@@ -5538,10 +5621,9 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         bTxt.textContent = '';
         while(true){
           const {done, value} = await reader.read();
-          if(done) break;
-          buf += dec.decode(value, {stream: true});
+          if(value) buf += dec.decode(value, {stream: !done});
           const lines = buf.split('\n');
-          buf = lines.pop() || '';
+          buf = done ? '' : (lines.pop() || '');
           for(const raw of lines){
             const ln = raw.trim();
             if(!ln.startsWith('data:')) continue;
@@ -5568,6 +5650,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
               }
             } catch(e){}
           }
+          if(done) break;
         }
       } else {
         const obj = await res.json();
@@ -5663,7 +5746,12 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     document.addEventListener('keydown', e => {
       if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); openCmd(); return; }
       if(e.key === 'Escape'){
-        document.querySelectorAll('.modal-mask:not(#panelGate),.drawer-mask').forEach(m => { if(!m.hidden){ m.hidden = true; if(m.id === 'modalOauth') stopOauthPoll(); } });
+        document.querySelectorAll('.modal-mask:not(#panelGate),.drawer-mask').forEach(m => {
+          if(!m.hidden){
+            if(m.id === 'modalOauth') cancelOauthModal();
+            else m.hidden = true;
+          }
+        });
         return;
       }
       if(e.ctrlKey || e.metaKey || e.altKey) return;
@@ -5732,8 +5820,18 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     });
 
     // Connect modal
-    $('btnOpenConnect').onclick = () => { populateConnectModels(); renderConnectCode(); $('modalConnect').hidden = false; };
+    $('btnOpenConnect').onclick = () => { populateConnectModels(); populateConnectKeys(); renderConnectCode(); $('modalConnect').hidden = false; };
     $('connModelSel').onchange = renderConnectCode;
+    if($('connKeySel')) $('connKeySel').onchange = async () => {
+      const kid = $('connKeySel').value;
+      if(kid && !CONN_KEY_REVEAL_CACHE[kid]){
+        try {
+          const r = await apiGet('/settings/reveal?id=' + encodeURIComponent(kid));
+          if(r && r.key) CONN_KEY_REVEAL_CACHE[kid] = r.key;
+        } catch(e){ toast('获取 Key 明文失败：' + e.message, 'warn'); }
+      }
+      renderConnectCode();
+    };
     document.querySelectorAll('#connTabSeg button').forEach(b => {
       b.onclick = () => {
         STATE.connTab = b.dataset.ctab;
@@ -5745,8 +5843,12 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
 
     document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { $(b.dataset.close).hidden = true; });
     document.querySelectorAll('.modal-mask').forEach(m => m.addEventListener('click', e => {
-      if(e.target === m && m.id !== 'panelGate'){ m.hidden = true; if(m.id === 'modalOauth') stopOauthPoll(); }
+      if(e.target === m && m.id !== 'panelGate'){
+        if(m.id === 'modalOauth') cancelOauthModal();
+        else m.hidden = true;
+      }
     }));
+    if($('btnExportLogs')) $('btnExportLogs').onclick = () => downloadWithAuth('/logs/export', 'wb-proxy.log');
 
     $('btnCopyBase').onclick = () => {
       copyText($('heroBaseUrl').textContent.trim(), '已复制接入地址');
@@ -5841,10 +5943,10 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       let parsed;
       try { parsed = JSON.parse(raw); } catch(e){ toast('JSON 格式无效：' + e.message, 'bad'); return; }
       const rows = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.accounts) ? parsed.accounts : [parsed]);
-      await runAndReport($('btnDoImport'), '/accounts/import', {
+      const ok = await runAndReport($('btnDoImport'), '/accounts/import', {
         data: rows, overwrite: $('impOverwrite').checked, group: $('impGroup').value.trim()
       }, '导入完成');
-      $('modalImport').hidden = true;
+      if(ok) $('modalImport').hidden = true;
     };
 
     // Edit account modal
@@ -5870,11 +5972,12 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       $('oauthStatus').textContent = '点击「申请授权链接」后在浏览器完成登录，网关会自动检测回调。';
       $('modalOauth').hidden = false;
     };
-    $('btnCloseOauth').onclick = $('btnCancelOauth').onclick = async () => {
+    function cancelOauthModal(){
       stopOauthPoll();
       if(STATE.oauthState){ apiPost('/accounts/login/cancel', {state: STATE.oauthState}).catch(() => {}); STATE.oauthState = ''; }
       $('modalOauth').hidden = true;
-    };
+    }
+    $('btnCloseOauth').onclick = $('btnCancelOauth').onclick = cancelOauthModal;
     $('btnStartOauth').onclick = async () => {
       const realm = $('selOauthRealm').value;
       $('btnStartOauth').disabled = true;
@@ -5887,14 +5990,25 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         $('oauthLinkBox').hidden = false;
         $('oauthStatus').textContent = '请打开上方链接完成登录，正在等待授权回调…';
         stopOauthPoll();
+        let errStreak = 0;
         STATE.oauthTimer = setInterval(async () => {
           try {
             const p = await apiGet('/accounts/login/poll?state=' + encodeURIComponent(STATE.oauthState));
-            if(p.done || p.status === 'done' || (p.ok === true && p.account)){
+            errStreak = 0;
+            if(p.status === 'ok' || p.done || p.status === 'done' || (p.ok === true && p.account)){
               stopOauthPoll(); STATE.oauthState = ''; $('modalOauth').hidden = true;
-              toast('账号授权添加成功', 'ok'); await refreshAll();
-            } else if(p.error){ stopOauthPoll(); $('oauthStatus').textContent = '授权失败：' + p.error; }
-          } catch(e){}
+              const nick = (p.account && p.account.nickname) ? ('（' + p.account.nickname + '）') : '';
+              toast('账号授权添加成功' + nick, 'ok'); await refreshAll();
+            } else if(p.status === 'error' || p.status === 'expired' || p.status === 'unknown' || p.error){
+              stopOauthPoll(); STATE.oauthState = '';
+              $('oauthStatus').textContent = '授权失败：' + (p.message || p.error || p.status);
+            } else if(p.message){
+              $('oauthStatus').textContent = '等待授权回调：' + p.message;
+            }
+          } catch(e){
+            errStreak++;
+            if(errStreak >= 3) $('oauthStatus').textContent = '轮询连接异常：' + e.message;
+          }
         }, 2500);
       } catch(e){ $('oauthStatus').textContent = '申请失败：' + e.message; }
       finally { $('btnStartOauth').disabled = false; }
@@ -5902,14 +6016,51 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     $('btnAddKey').onclick = () => { $('skKey').value = ''; $('skNote').value = ''; $('modalStaticKey').hidden = false; };
     $('btnSaveStaticKey').onclick = async () => {
       const key = $('skKey').value.trim();
-      if(!key){ toast('请填写 API Key', 'warn'); return; }
-      await runAndReport($('btnSaveStaticKey'), '/accounts/add-api-key', {
-        realm: $('skRealm').value, apiKey: key, note: $('skNote').value.trim()
+      if(!key){ toast('请填写 CodeBuddy 静态 API Key（ck_/pt_）', 'warn'); return; }
+      const ok = await runAndReport($('btnSaveStaticKey'), '/accounts/add-api-key', {
+        key, nickname: $('skNote').value.trim()
       }, '已添加静态 Key 账号');
-      $('modalStaticKey').hidden = true;
+      if(ok) $('modalStaticKey').hidden = true;
     };
-    $('btnScanDesk').onclick = () => runAndReport($('btnScanDesk'), '/accounts/import/desktop', {}, '桌面端扫描完成');
-    $('btnExportAccts').onclick = () => { window.open('/accounts/export?realm=' + encodeURIComponent(STATE.viewRealm), '_blank'); };
+    $('btnScanDesk').onclick = async () => {
+      const btn = $('btnScanDesk');
+      btn.disabled = true;
+      try {
+        const res = await apiPost('/accounts/import/desktop', {});
+        const det = res.detected || [];
+        const at = res.atrest || {};
+        $('deskScanList').innerHTML = det.length ? det.map(item =>
+          '<div class="rev-item" style="flex-direction:row;align-items:center;justify-content:space-between;padding:8px 10px">' +
+            '<div style="min-width:0"><div><b>' + esc(item.label || item.client || '客户端') + '</b> ' +
+              (item.already ? '<span class="badge ok">已在池中</span>' : '<span class="badge accent">待导入</span>') + '</div>' +
+              '<div class="muted mono" style="font-size:11px;word-break:break-all">' + esc(item.path || '') + '</div></div>' +
+            '<button type="button" class="btn sm primary" data-desk-path="' + esc(item.path || '') + '">导入此项</button>' +
+          '</div>'
+        ).join('') : '<div class="empty">未在本机扫描到已登录的桌面端账号凭据</div>';
+        $('deskScanSummary').textContent = det.length ? ('共检测到 ' + det.length + ' 处本机客户端账号凭据：') : '未发现可导入的本机客户端凭据。';
+        if(at.locked || at.needs_passphrase){
+          $('deskScanAtRest').hidden = false;
+          $('deskScanAtRest').textContent = '检测到加密凭据（at-rest），如需导入加密号请先在「旧版面板」解锁或使用 OAuth 重新授权。';
+        } else {
+          $('deskScanAtRest').hidden = true;
+        }
+        $('btnDeskImportAll').disabled = !det.length;
+        $('modalDesktopImport').hidden = false;
+      } catch(e){
+        toast('扫描桌面端失败：' + e.message, 'bad');
+      } finally { btn.disabled = false; }
+    };
+    if($('btnDeskImportAll')) $('btnDeskImportAll').onclick = async () => {
+      const ok = await runAndReport($('btnDeskImportAll'), '/accounts/import/desktop', {all: true}, '桌面端账号已全部导入');
+      if(ok) $('modalDesktopImport').hidden = true;
+    };
+    if($('deskScanList')) $('deskScanList').onclick = async e => {
+      const b = e.target.closest('button[data-desk-path]');
+      if(!b) return;
+      const ok = await runAndReport(b, '/accounts/import/desktop', {path: b.dataset.deskPath}, '已导入该桌面端账号');
+      if(ok) $('modalDesktopImport').hidden = true;
+    };
+    $('btnExportAccts').onclick = () => downloadWithAuth('/accounts/export?realm=' + encodeURIComponent(STATE.viewRealm) + '&download=1', 'workbuddy-accounts.json');
     $('btnRefreshCreds').onclick = () => runAndReport($('btnRefreshCreds'), '/accounts/credits', scopedAccountsPayload(), '已刷新积分');
     $('btnRefreshTokens').onclick = () => runAndReport($('btnRefreshTokens'), '/accounts/refresh', scopedAccountsPayload(), '已刷新凭证');
     $('btnTestAccts').onclick = () => runAndReport($('btnTestAccts'), '/accounts/test', scopedAccountsPayload(), '账号测试完成');
@@ -5940,7 +6091,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     // Tasks
     $('btnDailyIntl').onclick = () => runAndReport($('btnDailyIntl'), '/accounts/daily-chat', {}, '国际版每日签到已执行');
     $('btnDailyIntlPending').onclick = () => {
-      const pending = (STATE.accounts || []).filter(a => (a.realm || 'intl') === 'intl' && isAcctActive(a) && !a.todayActive);
+      const pending = (STATE.accounts || []).filter(a => (a.realm || 'intl') === 'intl' && isAcctActive(a) && !isAcctTodayActive(a));
       if(!pending.length){ toast('当前没有待补跑的国际版账号', 'warn'); return; }
       runAndReport($('btnDailyIntlPending'), '/accounts/daily-chat', {uids: pending.map(a => String(a.uid))}, '已补跑未打卡账号');
     };
@@ -6348,9 +6499,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           const res = (r.results && r.results[0]) || {};
           STATE.provTestMap[item.id] = {ok: !!res.ok, latency_ms: res.latency_ms, error: res.error || ''};
           if(res.ok && Array.isArray(res.models)){
+            const curModels = Array.isArray(item.models) ? item.models : [];
+            const mergedModels = Array.from(new Set(curModels.concat(res.models)));
             const next = STATE.providers.slice();
-            next[idx] = Object.assign({}, item, {models: res.models.slice(0, 60)});
-            await saveProvidersList(next, '测通成功' + (res.latency_ms != null ? ('（' + res.latency_ms + 'ms）') : '') + '！已自动同步 ' + res.models.length + ' 个模型');
+            next[idx] = Object.assign({}, item, {models: mergedModels});
+            await saveProvidersList(next, '测通成功' + (res.latency_ms != null ? ('（' + res.latency_ms + 'ms）') : '') + '！合并后共 ' + mergedModels.length + ' 个模型');
           } else {
             renderProviders();
             toast('连接失败：' + (res.error || '上游未返回模型列表'), 'bad');
@@ -6387,7 +6540,12 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         renderModels();
       };
     });
-    $('btnRefreshCatalog').onclick = () => runAndReport($('btnRefreshCatalog'), '/catalog/refresh', {realm: STATE.viewRealm === 'all' ? STATE.defaultRealm : STATE.viewRealm}, '模型目录已刷新');
+    $('btnRefreshCatalog').onclick = () => {
+      if(STATE.viewRealm === 'codearts'){
+        return runAndReport($('btnRefreshCatalog'), '/codearts/models/refresh', {}, 'CodeArts 模型目录已刷新');
+      }
+      return runAndReport($('btnRefreshCatalog'), '/catalog/refresh', {realm: STATE.viewRealm === 'all' ? STATE.defaultRealm : STATE.viewRealm}, '模型目录已刷新');
+    };
     $('modelsBody').onclick = async e => {
       const cp = e.target.closest('[data-copy-id]');
       if(cp){ copyText(cp.dataset.copyId, '已复制模型 ID：' + cp.dataset.copyId); return; }
@@ -6654,10 +6812,14 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         openAcctDrawer(String(row.account));
         return;
       }
-      if((act === 'refresh' || act === 'test') && row.account){
+      if((act === 'refresh' || act === 'test' || act === 'clear-cooldown') && row.account){
         STATE.docBusy = true;
         try {
-          await runAndReport(btn, act === 'refresh' ? '/accounts/refresh' : '/accounts/test', {uid: String(row.account)}, act === 'refresh' ? '该账号凭证已刷新' : '该账号测活完成');
+          if(act === 'clear-cooldown'){
+            await runAndReport(btn, '/accounts/set', {uid: String(row.account), clearCooldown: true}, '已解除该账号冷却状态');
+          } else {
+            await runAndReport(btn, act === 'refresh' ? '/accounts/refresh' : '/accounts/test', {uid: String(row.account)}, act === 'refresh' ? '该账号凭证已刷新' : '该账号测活完成');
+          }
         } finally { STATE.docBusy = false; }
       }
     };
@@ -6677,6 +6839,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     };
     if($('btnCloseAcctDrawer')) $('btnCloseAcctDrawer').onclick = closeAcctDrawer;
     if($('acctDrawer')) $('acctDrawer').addEventListener('click', e => { if(e.target === $('acctDrawer')) closeAcctDrawer(); });
+    if($('btnAdClearCooldown')) $('btnAdClearCooldown').onclick = async () => {
+      if(!STATE.activeAcctUid) return;
+      await runAndReport($('btnAdClearCooldown'), '/accounts/set', {uid: STATE.activeAcctUid, clearCooldown: true}, '已解除该账号冷却/熔断状态');
+      openAcctDrawer(STATE.activeAcctUid);
+    };
     if($('btnAdRefreshCred')) $('btnAdRefreshCred').onclick = async () => {
       if(!STATE.activeAcctUid) return;
       await runAndReport($('btnAdRefreshCred'), '/accounts/credits', {uids: [STATE.activeAcctUid]}, '账号积分已刷新');
@@ -6846,7 +7013,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const k = e.target.dataset.setting;
       if(!k) return;
       apiPost('/settings/save', {[k]: e.target.checked})
-        .then(() => { if(STATE.settings) STATE.settings[k] = e.target.checked; toast('设置已保存', 'ok'); })
+        .then(res => {
+          if(STATE.settings) STATE.settings[k] = e.target.checked;
+          if(res && res.config_revision != null){ CP_CONFIG_REV = Number(res.config_revision); renderCpFreshnessUi(); }
+          toast('设置已保存', 'ok');
+        })
         .catch(err => { e.target.checked = !e.target.checked; toast('保存失败：' + err.message, 'bad'); });
     });
     $('btnNewAlias').onclick = () => {
@@ -6880,7 +7051,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       if(!nw){ toast('请输入新密码', 'warn'); return; }
       $('btnSavePwd').disabled = true;
       try {
-        const d = await apiPost('/panel/password', {current: $('pwdCur').value, new: nw});
+        const d = await apiPost('/panel/password', {current: $('pwdCur').value, new: nw}, {skipGateOn401: true});
         if(d.token){ STATE.panelToken = d.token; try { sessionStorage.setItem(PANEL_STORE, d.token); } catch(e){} }
         $('pwdCur').value = ''; $('pwdNew').value = '';
         toast('面板密码已更新', 'ok');

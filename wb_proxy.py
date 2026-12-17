@@ -1232,7 +1232,9 @@ CORS_PATH_PREFIXES = ("/v1", "/chat", "/completions", "/models", "/responses")
 # /v1/usage reports account-level spend and is gated by the panel session.
 MANAGEMENT_PATH_PREFIXES = ("/v1/usage", "/usage", "/accounts", "/settings",
                             "/tasks", "/scheduler", "/panel", "/logs",
-                            "/codearts")
+                            "/codearts", "/models/", "/egg/", "/admin/",
+                            "/proxy/", "/nettools/", "/qoder/", "/local/",
+                            "/agents", "/updates", "/pricing", "/console")
 def cors_origin_allowed(path):
     """True when the OpenAI-style API path should advertise CORS."""
     path = (path or "").split("?")[0]
@@ -21747,7 +21749,8 @@ def _release_key_slot(key_entry):
 BODYLESS_PANEL_POSTS = ("/console/toggle", "/shutdown", "/updates/check",
                         "/updates/install", "/quota-scan/run",
                         "/settings/restriction/reset",
-                        "/settings/device-token/reload")
+                        "/settings/device-token/reload",
+                        "/egg/discover")
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -23075,18 +23078,39 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, result.get("error") or "无法识别输入内容", "invalid_request_error")
         pool = result["pool"]
         saved_pools = None
+        config_revision = None
         if auto_save:
             cur = wb_egg_pools.load(ACCOUNTS_DIR).get("pools", [])
             next_list = [p for p in cur if str(p.get("id")) != str(pool.get("id"))]
             next_list.append(pool)
-            saved_pools = wb_egg_pools.save(ACCOUNTS_DIR, {"pools": next_list}).get("pools", [])
-            log("egg smart-add saved: %s (%s)" % (pool.get("id"), pool.get("base_url")))
-        return self._json(200, {
+            cp = self._cp()
+            try:
+                tx = cp.revisions.execute_atomic_write(
+                    "egg_pools",
+                    read_current_fn=lambda: wb_egg_pools.load(ACCOUNTS_DIR),
+                    apply_fn=lambda: wb_egg_pools.save(ACCOUNTS_DIR, {"pools": next_list}),
+                    proposed_raw={"pools": next_list},
+                    allow_high_risk=True,
+                    reason="smart-add %s" % (pool.get("name") or pool.get("id") or "pool"),
+                    source="egg_smart_add",
+                )
+                saved_pools = (tx["apply_result"] or {}).get("pools", [])
+                config_revision = tx["revision"]
+            except wb_control_plane.ControlPlaneError as exc:
+                return self._cp_error(exc)
+            except Exception as exc:
+                return self._error(500, "保存外部渠道失败：%s" % exc_detail(exc))
+            log("egg smart-add saved: %s (%s, cp_rev=%s)" % (
+                pool.get("id"), pool.get("base_url"), config_revision))
+        resp = {
             "ok": True,
             "pool": wb_egg_pools.redact_pool(pool),
             "probe": result.get("probe") or {},
             "pools": saved_pools,
-        })
+        }
+        if config_revision is not None:
+            resp["config_revision"] = config_revision
+        return self._json(200, resp)
 
     def _route_egg_discover(self):
         """``POST /egg/discover``：扫描本机 127.0.0.1 常见 AI 服务端口。"""
@@ -23165,6 +23189,8 @@ class Handler(BaseHTTPRequestHandler):
     def _route_admin_post(self, path):
         """控制面写入与任务路由（严格要求面板会话认证）。"""
         if not self._panel_ok():
+            self._handle_expect_continue()
+            self._discard_body()
             return self._json(401, {"error": {"code": "unauthorized", "message": "panel password required"}})
         cp = self._cp()
         if path == "/admin/route/explain":
@@ -23183,32 +23209,29 @@ class Handler(BaseHTTPRequestHandler):
                 pools = wb_egg_pools.load(ACCOUNTS_DIR).get("pools", [])
             except Exception:
                 pools = []
-            acct_views = []
             try:
-                if POOL:
-                    for a in POOL.all_accounts():
-                        acct_views.append({
-                            "uid": a.uid,
-                            "realm": a.realm,
-                            "enabled": a.enabled,
-                            "reserveBlocked": bool(getattr(a, "reserve_blocked", False)),
-                            "dailyLimitBlocked": bool(getattr(a, "daily_limit_blocked", False)),
-                            "creditLimitReached": bool(getattr(a, "credit_limit_reached", False)),
-                        })
+                acct_views = account_views(realm="all") if POOL else []
             except Exception:
                 acct_views = []
             try:
-                ca_enabled = bool(wb_codearts.is_enabled(ACCOUNTS_DIR))
+                ca_enabled = bool(wb_settings.codearts_configured(ACCOUNTS_DIR))
             except Exception:
                 ca_enabled = False
             catalog_models = []
             try:
                 for rlm in ("intl", "cn"):
-                    for m in catalog_models_for_realm(rlm):
-                        if isinstance(m, dict):
-                            item = dict(m)
-                            item.setdefault("realm", rlm)
-                            catalog_models.append(item)
+                    with _lock:
+                        cached = (_models_cache.get(rlm) or {}).get("data")
+                    rows = list(cached) if cached else merge_catalog([], realm=rlm)
+                    for row in rows:
+                        if isinstance(row, dict):
+                            item = dict(row)
+                        elif isinstance(row, (tuple, list)) and len(row) >= 2:
+                            item = model_entry(row[0], row[1], rlm)
+                        else:
+                            continue
+                        item.setdefault("realm", rlm)
+                        catalog_models.append(item)
             except Exception:
                 catalog_models = []
             try:
@@ -23266,6 +23289,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(202, task)
 
         if path.startswith("/admin/tasks/") and path.endswith("/cancel"):
+            self._handle_expect_continue()
+            self._discard_body()
             tid = path[len("/admin/tasks/"):-len("/cancel")].strip("/")
             task = cp.tasks.cancel_task(tid)
             if not task:
@@ -23327,7 +23352,27 @@ class Handler(BaseHTTPRequestHandler):
                     # 白名单非敏感设置恢复（严禁触碰密码/API Key/Cookie/Token）
                     fields = target_snap.get("fields") or {}
                     if "default_realm" in fields and fields["default_realm"] in ("intl", "cn", "codearts"):
-                        wb_settings.set_default_realm(ACCOUNTS_DIR, fields["default_realm"])
+                        save_persisted_realm(fields["default_realm"])
+                    if "enable_anthropic_messages" in fields:
+                        wb_settings.set_enable_anthropic_messages(ACCOUNTS_DIR, bool(fields["enable_anthropic_messages"]))
+                    if "realm_fallback_enabled" in fields:
+                        wb_settings.set_realm_fallback_enabled(ACCOUNTS_DIR, bool(fields["realm_fallback_enabled"]))
+                    if "model_aliases_enabled" in fields:
+                        wb_settings.set_model_aliases_enabled(ACCOUNTS_DIR, bool(fields["model_aliases_enabled"]))
+                    if "model_aliases" in fields and isinstance(fields["model_aliases"], dict):
+                        wb_settings.set_model_aliases(ACCOUNTS_DIR, fields["model_aliases"])
+                    if "daily_activity" in fields:
+                        wb_settings.set_daily_activity_enabled(ACCOUNTS_DIR, bool(fields["daily_activity"]))
+                    if "daily_chat_prefer_flash" in fields:
+                        wb_settings.set_daily_chat_prefer_flash(ACCOUNTS_DIR, bool(fields["daily_chat_prefer_flash"]))
+                    if "log_db_enabled" in fields:
+                        wb_settings.set_log_db_enabled(ACCOUNTS_DIR, bool(fields["log_db_enabled"]))
+                    if "pricing_enabled" in fields:
+                        wb_settings.set_pricing_enabled(ACCOUNTS_DIR, bool(fields["pricing_enabled"]))
+                    if "filter_models_by_key" in fields:
+                        wb_settings.set_filter_models_by_key(ACCOUNTS_DIR, bool(fields["filter_models_by_key"]))
+                    if "models_only_available" in fields:
+                        wb_settings.set_models_only_available(ACCOUNTS_DIR, bool(fields["models_only_available"]))
                     return runtime_settings_view()
                 return {}
 
@@ -25176,6 +25221,10 @@ class Handler(BaseHTTPRequestHandler):
         payload = self._payload_or_error()
         if payload is None:
             return
+        try:
+            before_view = runtime_settings_view()
+        except Exception:
+            before_view = None
         reply = {}
         if "api_keys" in payload:
             raw = payload.get("api_keys")
@@ -26013,6 +26062,7 @@ class Handler(BaseHTTPRequestHandler):
                 read_current_fn=lambda: runtime_settings_view(),
                 apply_fn=lambda: reply,
                 proposed_raw=reply,
+                before_raw=before_view,
                 allow_high_risk=True,
                 reason=str(payload.get("reason") or "save settings"),
                 source="settings_save",
@@ -27757,12 +27807,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(404, "no such account")
             log("account %s pool scope set to %s"
                 % (uid[:8], updated.get("poolScope")))
+        if payload.get("clearCooldown"):
+            account = POOL.get(uid)
+            if account is None:
+                return self._error(404, "no such account")
+            account.clear_error(keep_caps=False)
+            with account._throttle_lock:
+                account.breaker_until = 0.0
+                account.degrade_until = 0.0
+                account.fails = 0
+                account.soft_streak = 0
+                account.unscoped_streak = 0
+                account.degrade_count = 0
+                account.last_fail_at = 0.0
+                account.last_soft_at = 0.0
+            updated = account.public()
+            log("account %s cooldown/breaker cleared" % uid[:8], tag="accounts")
         if updated is None:
             return self._error(
                 400,
                 "nothing to update: pass 'enabled', 'tasksEnabled', 'proxy', "
-                "'proxySlot', 'weight', 'note', 'group', 'disabledModels' "
-                "or 'poolScope'"
+                "'proxySlot', 'weight', 'note', 'group', 'disabledModels', "
+                "'poolScope' or 'clearCooldown'"
             )
         return self._json_panel(200, {"account": updated})
 
@@ -28613,8 +28679,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._route_models_toggle()
         if path == "/egg/save":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
             return self._route_egg_save()
         if path == "/egg/test":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
             return self._route_egg_test()
         if path == "/egg/smart-add":
             if not self._panel_ok():

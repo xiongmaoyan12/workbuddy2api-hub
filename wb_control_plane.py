@@ -370,6 +370,15 @@ SETTINGS_AUDIT_WHITELIST = (
     "max_concurrency",
     "chat_slot_wait",
     "anthropic_messages_enabled",
+    "enable_anthropic_messages",
+    "realm_fallback_enabled",
+    "model_aliases_enabled",
+    "daily_activity",
+    "daily_chat_prefer_flash",
+    "auth_disabled",
+    "pricing_enabled",
+    "filter_models_by_key",
+    "models_only_available",
     "model_aliases",
     "routing_rules",
     "daily_credit_budget",
@@ -682,6 +691,7 @@ class RevisionAuditStore:
         read_current_fn,
         apply_fn,
         proposed_raw,
+        before_raw=None,
         base_revision=None,
         confirm_preview_id="",
         allow_high_risk=False,
@@ -702,7 +712,7 @@ class RevisionAuditStore:
                     details={"current_revision": cur_rev, "expected_revision": int(base_revision)},
                 )
 
-            before_raw = read_current_fn()
+            before_raw = read_current_fn() if before_raw is None else before_raw
             before_snap = make_scope_snapshot(scope, before_raw)
             after_snap = make_scope_snapshot(scope, proposed_raw)
 
@@ -1541,6 +1551,18 @@ def plan_route(
                 continue
             if a.get("enabled") is False:
                 skipped["disabled"] = skipped.get("disabled", 0) + 1
+                continue
+            if a.get("accountBanned"):
+                skipped["account_banned"] = skipped.get("account_banned", 0) + 1
+                continue
+            if a.get("tokenExpired"):
+                skipped["token_expired"] = skipped.get("token_expired", 0) + 1
+                continue
+            if a.get("breakerFor"):
+                skipped["circuit_breaker"] = skipped.get("circuit_breaker", 0) + 1
+                continue
+            if a.get("inCooldown"):
+                skipped["in_cooldown"] = skipped.get("in_cooldown", 0) + 1
                 continue
             if a.get("reserveBlocked"):
                 skipped["reserve_blocked"] = skipped.get("reserve_blocked", 0) + 1
