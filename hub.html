@@ -1644,7 +1644,15 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
               <h3>本机智能体一键接入（Claude Code / Codex / DeepSeek 等）</h3>
               <div class="hint">自动备份原配置并一键指向本机网关 <span class="mono" id="agentBaseHint">http://127.0.0.1:8788/v1</span>；在 Croli 等工具中选「自定义接口」即可直接生效</div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <select class="select" id="agentRealmSel" title="选择一键接入写入的出口模型目录">
+                <option value="auto">跟随顶部出口</option>
+                <option value="intl">国际版 (Global)</option>
+                <option value="cn">国内版 (China)</option>
+              </select>
+              <select class="select" id="agentKeySel" title="选择写入客户端配置的网关 API Key">
+                <option value="">自动选用默认 Key</option>
+              </select>
               <button type="button" class="btn sm" id="btnReloadAgents">重新扫描</button>
               <button type="button" class="btn primary sm" id="btnApplyAllAgents">一键全部接入</button>
             </div>
@@ -2965,9 +2973,34 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     renderProviders();
   }
 
+  function resolveAgentRealm(){
+    const sel = $('agentRealmSel');
+    const explicit = sel ? sel.value : 'auto';
+    if(explicit === 'intl' || explicit === 'cn') return explicit;
+    const kSel = $('agentKeySel');
+    const kid = kSel ? kSel.value : '';
+    if(kid){
+      const hit = ((STATE.settings && STATE.settings.api_keys) || []).find(k => String(k.id || '') === kid);
+      if(hit && (hit.realm === 'intl' || hit.realm === 'cn')) return hit.realm;
+    }
+    if(STATE.viewRealm === 'intl' || STATE.viewRealm === 'cn') return STATE.viewRealm;
+    return STATE.defaultRealm === 'cn' ? 'cn' : 'intl';
+  }
+
+  function populateAgentKeys(){
+    const sel = $('agentKeySel');
+    if(!sel) return;
+    const prev = sel.value;
+    const keys = (STATE.settings && STATE.settings.api_keys) || [];
+    sel.innerHTML = '<option value="">自动选用默认 Key</option>' + keys.filter(k => k.enabled !== false).map(k =>
+      '<option value="' + esc(k.id || '') + '">' + esc((k.name || k.id) + (k.realm ? (' · ' + realmName(k.realm)) : '')) + '</option>'
+    ).join('');
+    if(prev && keys.some(k => String(k.id || '') === prev)) sel.value = prev;
+  }
+
   async function loadAgents(){
     try {
-      STATE.agentsData = await apiGet('/agents');
+      STATE.agentsData = await apiGet('/agents?realm=' + encodeURIComponent(resolveAgentRealm()));
     } catch(e){
       STATE.agentsData = {enabled: false, clients: []};
     }
@@ -5066,6 +5099,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     });
     if($('swDenseUi')) $('swDenseUi').checked = document.body.classList.contains('dense');
     if($('swAuthDisabled')) $('swAuthDisabled').checked = !!s.auth_disabled;
+    populateAgentKeys();
     renderAliases();
     const list = $('keysList');
     if(!STATE.keyRows.length){
@@ -6898,29 +6932,39 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     $('btnReqNext').onclick = () => { if(STATE.reqPage < STATE.reqTotalPages){ STATE.reqPage++; loadRequests(); } };
 
     // Settings & Keys + Local Agents
-    $('btnReloadAgents').onclick = () => loadAgents().then(() => toast('已重新扫描本机智能体', 'ok'));
+    if($('agentRealmSel')) $('agentRealmSel').onchange = () => loadAgents();
+    if($('agentKeySel')) $('agentKeySel').onchange = () => loadAgents();
+    $('btnReloadAgents').onclick = () => loadAgents().then(() => toast('已重新扫描本机智能体（' + realmName(resolveAgentRealm()) + '）', 'ok'));
     $('btnApplyAllAgents').onclick = async () => {
       const clients = ((STATE.agentsData && STATE.agentsData.clients) || []).filter(c => c.installed);
       if(!clients.length){ toast('未检测到已安装的智能体客户端', 'warn'); return; }
       const base = (STATE.agentsData && STATE.agentsData.gateway && STATE.agentsData.gateway.base_url) || (location.origin + '/v1');
+      const targetRealm = resolveAgentRealm();
+      const kid = $('agentKeySel') ? $('agentKeySel').value : '';
       $('btnApplyAllAgents').disabled = true;
       let okCnt = 0;
       try {
         for(const c of clients){
-          try { await apiPost('/agents/apply', {client: c.id, base_url: base}); okCnt++; } catch(e){}
+          const body = {client: c.id, base_url: base, realm: targetRealm};
+          if(kid) body.key_id = kid;
+          try { await apiPost('/agents/apply', body); okCnt++; } catch(e){}
         }
         await loadAgents();
-        toast('已完成一键接入：' + okCnt + ' / ' + clients.length + ' 个智能体', okCnt ? 'ok' : 'warn');
+        toast('已按' + realmName(targetRealm) + '完成接入：' + okCnt + ' / ' + clients.length + ' 个智能体', okCnt ? 'ok' : 'warn');
       } finally { $('btnApplyAllAgents').disabled = false; }
     };
     $('agentsGrid').onclick = async e => {
       const ap = e.target.closest('button[data-agent-apply]');
       if(ap){
         const base = (STATE.agentsData && STATE.agentsData.gateway && STATE.agentsData.gateway.base_url) || (location.origin + '/v1');
+        const targetRealm = resolveAgentRealm();
+        const kid = $('agentKeySel') ? $('agentKeySel').value : '';
+        const body = {client: ap.dataset.agentApply, base_url: base, realm: targetRealm};
+        if(kid) body.key_id = kid;
         ap.disabled = true;
         try {
-          await apiPost('/agents/apply', {client: ap.dataset.agentApply, base_url: base});
-          toast('已将 ' + ap.dataset.agentApply + ' 接入网关并备份原配置', 'ok');
+          await apiPost('/agents/apply', body);
+          toast('已按' + realmName(targetRealm) + '将 ' + ap.dataset.agentApply + ' 接入网关并备份原配置', 'ok');
           await loadAgents();
         } catch(err){ toast('接入失败：' + err.message, 'bad'); }
         finally { ap.disabled = false; }

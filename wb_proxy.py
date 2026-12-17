@@ -13849,6 +13849,45 @@ def strip_data_prefix(line):
     if not line or line.startswith(":"):
         return ""
     return line
+_TOOL_CALL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _valid_tool_call_id(cid):
+    return isinstance(cid, str) and bool(_TOOL_CALL_ID_RE.match(cid))
+
+
+def _normalize_stream_tool_calls(delta, active_ids):
+    """Ensure every streamed chat.tool_calls entry carries a valid, stable call_id.
+
+    Strict downstream clients (e.g. Codex / OpenClaw) fail the entire turn on
+    ``field=call_id; reason=invalid`` if the first chunk omits ``id``, emits a
+    malformed ``id`` (colon/space/overlong), or a continuation chunk sends
+    ``id: ""`` / ``null``.
+    """
+    tcs = delta.get("tool_calls")
+    if not isinstance(tcs, list) or not tcs:
+        return
+    for tc in tcs:
+        if not isinstance(tc, dict):
+            continue
+        raw_idx = tc.get("index")
+        idx = raw_idx if isinstance(raw_idx, int) and not isinstance(raw_idx, bool) else len(active_ids)
+        tc["index"] = idx
+        raw_id = tc.get("id")
+        if idx not in active_ids:
+            cid = raw_id if _valid_tool_call_id(raw_id) else _new_id("call_")
+            active_ids[idx] = cid
+            tc["id"] = cid
+            if not tc.get("type"):
+                tc["type"] = "function"
+        else:
+            if "id" in tc:
+                if not raw_id or not _valid_tool_call_id(raw_id):
+                    tc.pop("id", None)
+                elif raw_id != active_ids[idx]:
+                    tc["id"] = active_ids[idx]
+
+
 def clean_chunk(raw):
     """Drop the empty noise fields the WorkBuddy gateway pads deltas with."""
     try:
@@ -19075,7 +19114,7 @@ def aggregate_stream(raw_iter, model, resp_id):
                 fn_args = fn.get("arguments") or ""
                 if idx not in tool_calls_map:
                     tool_calls_map[idx] = {
-                        "id": call_id or _new_id("call_"),
+                        "id": call_id if _valid_tool_call_id(call_id) else _new_id("call_"),
                         "type": tc.get("type") or "function",
                         "function": {
                             "name": fn_name,
@@ -19084,7 +19123,7 @@ def aggregate_stream(raw_iter, model, resp_id):
                     }
                 else:
                     entry = tool_calls_map[idx]
-                    if call_id:
+                    if _valid_tool_call_id(call_id) and not _valid_tool_call_id(entry.get("id")):
                         entry["id"] = call_id
                     if fn_name:
                         entry["function"]["name"] = (entry["function"]["name"] or "") + fn_name
@@ -21453,7 +21492,7 @@ def stream_responses_events(upstream, model, holder):
                 if idx not in tool_calls_map:
                     out_idx = len(outputs)
                     outputs.append(None)
-                    c_id = call_id or _new_id("call_")
+                    c_id = call_id if _valid_tool_call_id(call_id) else _new_id("call_")
                     is_custom = bool(fn_name) and fn_name in custom_names
                     entry = {
                         "output_index": out_idx,
@@ -29284,6 +29323,7 @@ class Handler(BaseHTTPRequestHandler):
             leak_filter = LeakedToolCallStreamFilter()
             synthesized_calls = False
             pending_finish = None
+            stream_tool_call_ids = {}
             # 写出缓冲：一个读取块里的事件合成一次 write。
             # wfile 是 wbufsize=0 的**无缓冲**文件（StreamRequestHandler 默认），
             # 每个 chunk 直接落成一次 sendall —— 一次 syscall 加一次 GIL 交还。
@@ -29359,6 +29399,7 @@ class Handler(BaseHTTPRequestHandler):
                                 maybe.pop("usage", None)
                             for ch in (maybe.get("choices") or []):
                                 delta = ch.get("delta") or {}
+                                _normalize_stream_tool_calls(delta, stream_tool_call_ids)
                                 if delta.get("reasoning_content"):
                                     streamed_text.append(delta["reasoning_content"])
                                 piece = delta.get("content")

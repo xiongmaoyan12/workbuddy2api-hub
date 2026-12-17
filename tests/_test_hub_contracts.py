@@ -366,6 +366,32 @@ class HubContractsTest(unittest.TestCase):
         finally:
             proxy.POOL = old_pool
 
+    def test_stream_tool_calls_call_id_normalization(self):
+        active = {}
+        # 1) 首帧缺 id -> 自动生成合法 call_...
+        d1 = {"tool_calls": [{"index": 0, "function": {"name": "search", "arguments": "{\"q\":"}}]}
+        proxy._normalize_stream_tool_calls(d1, active)
+        cid0 = d1["tool_calls"][0]["id"]
+        self.assertTrue(proxy._valid_tool_call_id(cid0))
+        self.assertEqual(d1["tool_calls"][0]["type"], "function")
+
+        # 2) 首帧 id 含非法字符（冒号/空格）-> 自动替换为合法 call_...
+        d2 = {"tool_calls": [{"index": 1, "id": "call_fn:1 invalid", "function": {"name": "read", "arguments": ""}}]}
+        proxy._normalize_stream_tool_calls(d2, active)
+        cid1 = d2["tool_calls"][0]["id"]
+        self.assertNotEqual(cid1, "call_fn:1 invalid")
+        self.assertTrue(proxy._valid_tool_call_id(cid1))
+
+        # 3) 续传帧带空 id 或 None -> 剥离字段，绝不发空串
+        d3 = {"tool_calls": [{"index": 0, "id": "", "function": {"arguments": "\"hi\"}"}}]}
+        proxy._normalize_stream_tool_calls(d3, active)
+        self.assertNotIn("id", d3["tool_calls"][0])
+
+        # 4) 续传帧带不同/畸形 id -> 统一修正为首帧 id 或剥离
+        d4 = {"tool_calls": [{"index": 1, "id": "call_other_999", "function": {"arguments": "{}"}}]}
+        proxy._normalize_stream_tool_calls(d4, active)
+        self.assertEqual(d4["tool_calls"][0]["id"], cid1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
