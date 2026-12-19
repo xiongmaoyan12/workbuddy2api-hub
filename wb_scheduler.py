@@ -20,6 +20,8 @@ from wb_tasks import do_cat_travel
 #: 网页活跃时段到期后还能补多久（分钟）。两个时段相隔 12 小时，所以 12 小时既覆盖
 #: 「巡检被占住 / 进程重启 / 漏了一次 tick」，又不会把昨天没跑的时段补到今天。
 DAILY_CHAT_SLOT_GRACE_MINUTES = 720
+#: 整点排程容错补跑窗口（分钟）：防止前一个任务跨过 :00 分钟导致整点签到漏触发。
+HOURLY_SLOT_GRACE_MINUTES = 15
 #: 批次截止的余量（秒）：每个账号有自己的预算，批次再给一份等待/收尾的余量。
 DAILY_CHAT_BATCH_SLACK = 60
 #: 被放弃的工作线程最多留这么多条。它们通常几十秒内自己结束（每一轮的网络调用
@@ -99,6 +101,7 @@ class Scheduler:
         self.travel_hours = [9, 21]      # 每日 09:00 派出、21:00 领奖闭环
         self.keepalive_hours = [22]      # 每日 22:00 集中 Token 保活检查
         self.cat_hours = [1]             # 每日 01:00 夜猫子专属任务
+        self.relay_hours = []            # 外部中转站签到时段（有配置时生效）
         # 网页活跃（国际版每日活跃）的独立时段，HH:MM；空 = 当天随机抽两个。
         self.daily_chat_times = []
         # 生效时段是不是「今天随机抽的两个」（面板没填时段时的默认行为）。
@@ -106,6 +109,9 @@ class Scheduler:
         # 今日已触发的网页活跃时段，防 30 秒轮询重复触发；重启后清空，
         # 账号级 can_daily_chat() 仍会挡住当天已完成的账号。
         self._daily_chat_done = {}
+        # 今日已触发的整点排程（day -> set(hour)），配 15 分钟容错窗口防慢任务跨分漏跑。
+        self._hourly_done = {}
+        self._relay_catchup_pending = True
         # 正在跑的网页活跃：uid8 -> {uid, started, budget}。面板要能看见「现在
         # 卡在哪个账号、还剩多少预算」，否则一次卡死只能是黑盒。
         self._daily_chat_live = {}
@@ -134,6 +140,14 @@ class Scheduler:
         self._run_lock = threading.Lock()
         # The daily-activity batch can log from several workers at once.
         self._log_lock = threading.Lock()
+        relay_summary = None
+        try:
+            import wb_relay_checkin
+            accounts_dir = getattr(self.pool, "dir", "") or ""
+            if accounts_dir:
+                relay_summary = wb_relay_checkin.load_public(accounts_dir).get("summary")
+        except Exception:
+            relay_summary = None
         self._reload_schedule()
         self._calc_next_fire()
         # Surface task-level failures (dead endpoints, upstream shape changes)
@@ -209,14 +223,15 @@ class Scheduler:
                     except Exception as exc:
                         self.log(f"网页活跃排程执行异常: {exc}")
                     time.sleep(35)
-                # 到达设定的整点前 1 分钟内触发
-                if cur_min == 0 and cur_hour in self.all_hours:
-                    reason = f"整点排程命中 ({cur_hour}:00)"
+                # 整点排程命中（带 15 分钟容错窗口，防跨分漏跑，同一天同小时只触发一次）
+                due_hour = self._due_hourly_slot(now)
+                if due_hour is not None:
+                    reason = f"整点排程命中 ({due_hour:02d}:00)"
                     try:
                         self._execute_cycle(reason)
                     except Exception as exc:
                         self.log(f"排程执行异常: {exc}")
-                    time.sleep(65) # 避开当前这一分钟重复触发
+                    time.sleep(5)
             # 模型额度窗口探针：不受 enabled 影响。窗口是按首次请求起算的，
             # 到点没人请求就不会开始新一轮，这件事跟签到/保活开关无关。
             self._run_window_probes()
@@ -315,6 +330,25 @@ class Scheduler:
             return slot
         return ""
 
+    def _due_hourly_slot(self, now=None):
+        """Return the due hourly schedule slot (int 0..23) within the grace window, or None."""
+        now = time.localtime() if now is None else now
+        cur_hour = now.tm_hour
+        cur_min = now.tm_min
+        if cur_hour not in self.all_hours:
+            return None
+        if cur_min > HOURLY_SLOT_GRACE_MINUTES:
+            return None
+        day = time.strftime("%Y-%m-%d", now)
+        done = self._hourly_done.setdefault(day, set())
+        if cur_hour in done:
+            return None
+        done.add(cur_hour)
+        for other in list(self._hourly_done):
+            if other != day:
+                self._hourly_done.pop(other, None)
+        return cur_hour
+
     def _reload_schedule(self):
         """Re-read the configurable hours; keep the current grid on failure.
 
@@ -342,18 +376,26 @@ class Scheduler:
                 wb_settings.daily_chat_times(directory))
         except Exception:
             pass
+        try:
+            import wb_relay_checkin
+            relay_hours = wb_relay_checkin.schedule_hours(directory)
+        except Exception:
+            relay_hours = []
         changed = (hours["checkin"] != self.checkin_hours
                    or hours["travel"] != self.travel_hours
                    or hours["keepalive"] != self.keepalive_hours
                    or hours["cat"] != self.cat_hours
+                   or relay_hours != self.relay_hours
                    or times != self.daily_chat_times)
         self.checkin_hours = hours["checkin"]
         self.travel_hours = hours["travel"]
         self.keepalive_hours = hours["keepalive"]
         self.cat_hours = hours["cat"]
+        self.relay_hours = relay_hours
         self.daily_chat_times = times
         self.all_hours = sorted(set(self.checkin_hours + self.travel_hours
-                                    + self.keepalive_hours + self.cat_hours))
+                                    + self.keepalive_hours + self.cat_hours
+                                    + self.relay_hours))
         if changed:
             self._calc_next_fire()
         return changed
@@ -415,6 +457,9 @@ class Scheduler:
                          and (force or cycle_hour in self.keepalive_hours))
         run_cat = (not daily_chat_only
                    and (force or cycle_hour in self.cat_hours))
+        relay_catchup = self._consume_relay_startup_catchup() if not daily_chat_only else False
+        run_relay = (not daily_chat_only
+                     and (force or cycle_hour in self.relay_hours or relay_catchup))
         if not self.pool:
             self.log("账号池不可用，跳过本次巡检")
             return
@@ -422,7 +467,8 @@ class Scheduler:
 
         if not accounts and not (
                 self._codearts_checkin_pending(run_checkin)
-                or self._codearts_keepalive_pending(run_keepalive)):
+                or self._codearts_keepalive_pending(run_keepalive)
+                or self._relay_checkin_pending(run_relay)):
             self.log("暂无可用的活跃账号，跳过本次巡检")
             return
         # 时段永远存在（面板留空时是「今天随机抽的两个」），所以国际版活跃只按
@@ -555,7 +601,53 @@ class Scheduler:
 
         codearts_checkin_count = self._run_codearts_checkin(run_checkin)
         codearts_keepalive_count = self._run_codearts_keepalive(run_keepalive)
-        self.log(f"巡检完成：Token保活 {refreshed_count} 个，国内签到 {checkin_count} 个，CodeArts 签到 {codearts_checkin_count} 个，CodeArts 保活 {codearts_keepalive_count} 个，活跃上报 {report_count} 个，猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个")
+        relay_checkin_count = self._run_relay_checkin(run_relay, force=False)
+        relay_part = (f"，中转站签到 {relay_checkin_count} 个" if (relay_checkin_count or self.relay_hours) else "")
+        self.log(f"巡检完成：Token保活 {refreshed_count} 个，国内签到 {checkin_count} 个，CodeArts 签到 {codearts_checkin_count} 个，CodeArts 保活 {codearts_keepalive_count} 个，活跃上报 {report_count} 个，猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个{relay_part}")
+
+    def _consume_relay_startup_catchup(self):
+        if not self._relay_catchup_pending:
+            return False
+        self._relay_catchup_pending = False
+        directory = getattr(self.pool, "dir", "") or ""
+        if not directory:
+            return False
+        try:
+            import wb_relay_checkin
+            return wb_relay_checkin.has_due_sites(directory)
+        except Exception:
+            return False
+
+    def _relay_checkin_pending(self, run_relay):
+        if not run_relay:
+            return False
+        directory = getattr(self.pool, "dir", "") or ""
+        if not directory:
+            return False
+        try:
+            import wb_relay_checkin
+            return wb_relay_checkin.has_due_sites(directory)
+        except Exception:
+            return False
+
+    def _run_relay_checkin(self, run_relay, force=False):
+        if not run_relay:
+            return 0
+        directory = getattr(self.pool, "dir", "") or ""
+        if not directory:
+            return 0
+        try:
+            import wb_relay_checkin
+            if not force and not wb_relay_checkin.has_due_sites(directory):
+                return 0
+            res = wb_relay_checkin.run_all(
+                directory, do_checkin=True, trigger="scheduler",
+                force=force, logger=lambda m: self.log(m, tag="tasks"),
+            )
+            return int(res.get("succeeded") or 0)
+        except Exception as exc:
+            self.log(f"外部中转站自动签到异常: {exc}", tag="tasks")
+            return 0
 
     def _codearts_keepalive_pending(self, run_keepalive):
         """Whether any enabled CodeArts account needs a token refresh now."""
@@ -886,6 +978,14 @@ class Scheduler:
             scans = wb_quota_scan.snapshot(accounts_dir, limit=6)
         except Exception:
             scans = []
+        relay_summary = None
+        try:
+            import wb_relay_checkin
+            accounts_dir = getattr(self.pool, "dir", "") or ""
+            if accounts_dir:
+                relay_summary = wb_relay_checkin.load_public(accounts_dir).get("summary")
+        except Exception:
+            relay_summary = None
         self._reload_schedule()
 
         def _hhmm(hours):
@@ -911,6 +1011,7 @@ class Scheduler:
             "quota_scans": scans,
             # 国际版每日活跃的排程与现场：面板「任务与福利」页的状态块读这几项。
             "daily_chat": self._daily_chat_status(),
+            "relay_checkin": relay_summary,
             "logs": self.logs[-20:],
         }
 

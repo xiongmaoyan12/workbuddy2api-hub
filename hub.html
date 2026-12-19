@@ -688,6 +688,52 @@ body.side-mini .side-link{height:36px}
 @media (max-width:720px){
   .pk-card-grid{grid-template-columns:1fr 1fr}
 }
+/* 外部中转站自动签到专区 */
+.relay-sec{display:flex;flex-direction:column;gap:12px}
+.relay-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.relay-kpi{
+  padding:11px 13px;border-radius:11px;background:var(--panel2);border:1px solid var(--line);
+  display:flex;flex-direction:column;gap:3px;
+}
+.relay-kpi .k{font-size:11px;color:var(--dim)}
+.relay-kpi .v{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.relay-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.relay-card{
+  background:var(--panel2);border:1px solid var(--line);border-radius:14px;
+  padding:14px 15px;display:flex;flex-direction:column;gap:10px;
+  transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+.relay-card:hover{border-color:color-mix(in srgb,var(--accent) 40%,var(--line));box-shadow:0 6px 18px rgba(0,0,0,.06)}
+.relay-card.off{opacity:.58}
+.relay-card.done{border-color:color-mix(in srgb,var(--ok) 35%,var(--line))}
+.relay-card.err{border-color:color-mix(in srgb,var(--bad) 38%,var(--line))}
+.relay-bal-row{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:9px 11px;border-radius:10px;background:var(--panel);border:1px solid var(--line);
+}
+.relay-bal{font-size:21px;font-weight:820;letter-spacing:-.025em;color:var(--fg)}
+.relay-msg{
+  font-size:11.5px;color:var(--dim);line-height:1.45;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+}
+.relay-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.relay-tabs button{
+  border:0;background:transparent;color:var(--dim);padding:6px 12px;border-radius:8px;
+  font-size:12px;font-weight:650;cursor:pointer;transition:.15s;
+}
+.relay-tabs button.active{background:var(--panel);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.relay-code-box{
+  font:500 11.5px/1.55 var(--mono);padding:10px 12px;border-radius:10px;
+  background:var(--panel);border:1px solid var(--line);color:var(--fg);
+  word-break:break-all;user-select:all;
+}
+.relay-empty{
+  padding:26px 18px;border-radius:12px;border:1px dashed var(--line);background:var(--panel2);
+  text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;
+}
+@media (max-width:860px){
+  .relay-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .sortable{cursor:pointer;user-select:none}
 .sortable:hover{color:var(--accent)}
 .log-line{padding:2px 0;border-bottom:1px dashed color-mix(in srgb,var(--line) 55%,transparent);word-break:break-word}
@@ -1477,6 +1523,42 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           </div>
         </div>
 
+        <!-- 外部中转站自动签到中心（Sub2API / New API / One API / Veloera） -->
+        <div class="panel panel-pad relay-sec" id="relayCheckinPanel">
+          <div class="sec-head" style="margin:0;align-items:flex-start">
+            <div>
+              <h3>外部中转站自动签到中心</h3>
+              <div class="hint">统一托管 Sub2API / New API / Veloera 每日签到与余额监控，支持浏览器一键提取 Token、RefreshToken 静默续期与 12:00 周期刷新</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);padding:4px 9px;border-radius:9px;background:var(--panel2);border:1px solid var(--line)" title="开启后后台调度器将在设定整点自动为到期站点签到">
+                <span>自动调度</span>
+                <input type="checkbox" class="toggle" id="swRelayAuto" checked>
+              </label>
+              <button type="button" class="btn sm" id="btnRelaySchedule" title="修改外部中转站自动签到整点">排程整点</button>
+              <button type="button" class="btn sm" id="btnRelayPresets">导入 6 站模板</button>
+              <button type="button" class="btn sm" id="btnRelayQuickImport">脚本极速导入</button>
+              <button type="button" class="btn sm" id="btnRelayAdd">+ 添加站点</button>
+              <button type="button" class="btn sm" id="btnRelayRefreshAll">刷新余额</button>
+              <button type="button" class="btn sm primary" id="btnRelayRunAll">一键全站签到</button>
+            </div>
+          </div>
+
+          <div class="relay-kpis">
+            <div class="relay-kpi"><div class="k">今日已签 / 就绪</div><div class="v num" id="rkChecked">0 / 0</div></div>
+            <div class="relay-kpi"><div class="k">今日累计领取</div><div class="v num" id="rkReward" style="color:var(--ok)">$0.00</div></div>
+            <div class="relay-kpi"><div class="k">全站总余额</div><div class="v num" id="rkBalance">—</div></div>
+            <div class="relay-kpi"><div class="k">自动签到整点 (UTC+8)</div><div class="v num" id="rkSchedule" style="font-size:14px">00 / 09 / 12 / 21</div></div>
+          </div>
+
+          <div class="relay-grid" id="relayCheckinGrid">
+            <div class="relay-empty" style="grid-column:1/-1">
+              <div style="font-weight:700;font-size:14px">尚未添加外部中转站</div>
+              <div class="muted" style="font-size:12px">点击下方「一键导入 6 站模板」快速预置大肥鱼 / OmniAi / AI福利站 / ChatflowsAI / 贾维斯 / 星驰API，再用脚本 10 秒填入 Token。</div>
+            </div>
+          </div>
+        </div>
+
         <div class="panel panel-pad">
           <div class="sec-head">
             <div>
@@ -2184,6 +2266,168 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   </div>
 </div>
 
+<!-- 抽屉：外部中转站自动签到配置 & 极速导入 -->
+<div class="drawer-mask" id="relayDrawer" hidden>
+  <div class="drawer wide-studio" role="dialog" aria-modal="true" aria-label="中转站签到配置">
+    <div class="drawer-hd">
+      <div style="min-width:0">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <b style="font-size:15.5px" id="rcDrawerTitle">添加外部中转站签到</b>
+          <span class="badge accent" id="rcDrawerBadge">Sub2API / New API</span>
+        </div>
+        <div class="muted" style="font-size:11.5px;margin-top:2px">凭据仅保存在本机受保护的 accounts/relay-checkins.json，前端脱敏回显、永不上传 GitHub</div>
+      </div>
+      <button type="button" class="btn sm" id="btnCloseRelayDrawer">×</button>
+    </div>
+    <div class="drawer-bd" style="gap:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div class="relay-tabs" id="rcModeTabs">
+          <button type="button" data-rctab="paste" class="active">⚡ 浏览器脚本极速导入（推荐）</button>
+          <button type="button" data-rctab="form">🛠 网址探测 / 手动配置</button>
+        </div>
+        <span class="muted" style="font-size:11.5px">同站点可建多条记录支持多账号</span>
+      </div>
+
+      <!-- 模式 1：浏览器一键脚本提取并粘贴 -->
+      <div id="rcTabPaste" style="display:flex;flex-direction:column;gap:12px">
+        <div class="ps-sec">
+          <div class="ps-sec-hd">
+            <h4>第 1 步：在已登录的中转站网页复制 Token（含 RefreshToken 自动续期）</h4>
+            <button type="button" class="btn sm primary" id="btnCopyRelaySnippet">一键复制提取代码</button>
+          </div>
+          <div class="muted" style="font-size:12px;line-height:1.55">
+            打开并登录任意 Sub2API 中转站（如大肥鱼 / OmniAi / AI福利站 / ChatflowsAI / 贾维斯 / 星驰API）→ 按 <kbd>F12</kbd> 切到 <b>Console（控制台）</b> → 粘贴下面代码回车，即可自动把当前站点的网址与 <code>auth_token</code> / <code>refresh_token</code> 复制到剪贴板：
+          </div>
+          <div class="relay-code-box" id="rcSnippetBox"></div>
+        </div>
+
+        <div class="ps-sec">
+          <div class="ps-sec-hd">
+            <h4>第 2 步：粘贴提取结果（也支持直接粘贴 curl 命令或 网址 + Token）</h4>
+          </div>
+          <textarea class="input mono" id="rcPasteInput" rows="5" placeholder='粘贴刚才复制的 JSON，例如：{"url":"https://apikey.casa/redeem","auth_token":"eyJ...","refresh_token":"..."}'></textarea>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <label style="font-size:12px;color:var(--dim)">代理出口</label>
+            <select class="input" id="rcPasteProxy" style="width:auto;min-width:170px">
+              <option value="system">跟随本机系统代理（推荐）</option>
+              <option value="direct">直连（不走代理）</option>
+            </select>
+            <span class="muted" style="font-size:11.5px">若已添加过同域名站点，将自动无缝更新它的 Token 而不覆盖备注</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 模式 2：网址探测 / 手动精配 -->
+      <div id="rcTabForm" hidden style="display:flex;flex-direction:column;gap:12px">
+        <div class="ps-sec">
+          <div class="ps-sec-hd">
+            <h4>常用中转站一键预设</h4>
+            <span class="muted" style="font-size:11px">点击即填入地址与签到协议</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap" id="rcPresetChips"></div>
+        </div>
+
+        <div class="ps-sec">
+          <div class="ps-sec-hd">
+            <h4>站点地址与协议识别</h4>
+            <button type="button" class="btn sm" id="btnRelayDetect">自动探测面板与签到接口</button>
+          </div>
+          <input type="hidden" id="rcId">
+          <div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px">
+            <label class="field"><span>站点网址 / 签到页 URL</span><input type="text" class="input mono" id="rcUrl" placeholder="https://apikey.casa/redeem"></label>
+            <label class="field"><span>站点名称</span><input type="text" class="input" id="rcName" placeholder="例如：大肥鱼"></label>
+          </div>
+          <div id="rcDetectHint" class="muted" style="font-size:11.5px;display:none"></div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px">
+            <label class="field"><span>签到协议适配器</span>
+              <select class="input" id="rcAdapter">
+                <option value="auto">自动识别</option>
+                <option value="sub2api_redeem">Sub2API · 兑换页签到 (/api/v1/redeem/checkin)</option>
+                <option value="sub2api_user_checkin">Sub2API · 仪表盘签到 (/api/v1/user/checkin)</option>
+                <option value="sub2api_custom_checkin">Sub2API · 周期签到页 (/api/checkin)</option>
+                <option value="sub2api_perks">Sub2API · 福利补给页 (/perks/api/checkin)</option>
+                <option value="newapi_checkin">New API / One API / Veloera (/api/user/checkin)</option>
+                <option value="custom_http">自定义 HTTP 接口</option>
+              </select>
+            </label>
+            <label class="field"><span>API 转发地址（一键接入外部渠道用）</span><input type="text" class="input mono" id="rcApiBase" placeholder="https://apikey.casa/v1"></label>
+          </div>
+        </div>
+
+        <div class="ps-sec">
+          <div class="ps-sec-hd">
+            <h4>登录凭据与自动续期</h4>
+            <span class="badge ok" id="rcCredStatus" hidden>已保存凭据</span>
+          </div>
+          <div class="tls-warn-box" id="rcTurnstileWarn" hidden>
+            ⚠️ 检测到该站点登录开启了 <b>Turnstile / 人机验证</b>：网关不会绕过验证码，请使用浏览器提取的 <code>auth_token</code> + <code>refresh_token</code>（配置 <code>refresh_token</code> 后可长期免重登自动续期）。
+          </div>
+          <label class="field">
+            <span>Bearer Token / Access Token <small class="muted" id="rcTokenHint">（编辑时留空保留已保存 Token）</small></span>
+            <div style="display:flex;gap:6px">
+              <input type="password" class="input mono" id="rcToken" placeholder="粘贴 auth_token (eyJ...) 或 NewAPI Access Token" style="flex:1">
+              <button type="button" class="btn sm" id="btnToggleRcToken">显示</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>Refresh Token（可选，强烈推荐：Sub2API Token 到期自动无感续期）</span>
+            <input type="password" class="input mono" id="rcRefreshToken" placeholder="粘贴 localStorage 里的 refresh_token（编辑时留空保留）">
+          </label>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:10px" id="rcNewApiRow">
+            <label class="field"><span>New-Api-User ID（仅 New API）</span><input type="text" class="input mono" id="rcUserId" placeholder="例如 1234"></label>
+            <label class="field"><span>会话 Cookie（仅需 Cookie 站填）</span><input type="password" class="input mono" id="rcCookie" placeholder="session=...（编辑时留空保留）"></label>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" id="rcPwdRow">
+            <label class="field"><span>登录邮箱（仅无验证码 Sub2API 可选）</span><input type="text" class="input" id="rcEmail" placeholder="仅当没填 RefreshToken 时可选"></label>
+            <label class="field"><span>登录密码（可选，留空保留）</span><input type="password" class="input" id="rcPassword" placeholder="Turnstile 站点禁用"></label>
+          </div>
+        </div>
+
+        <div class="ps-sec" id="rcCustomWrap" hidden>
+          <div class="ps-sec-hd"><h4>自定义 HTTP 接口参数</h4></div>
+          <div style="display:grid;grid-template-columns:minmax(0,1.6fr) 110px;gap:10px">
+            <label class="field"><span>签到请求 URL</span><input type="text" class="input mono" id="rcCustomCheckinUrl" placeholder="/api/checkin 或完整 https://..."></label>
+            <label class="field"><span>Method</span>
+              <select class="input" id="rcCustomMethod"><option value="POST">POST</option><option value="GET">GET</option></select>
+            </label>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <label class="field"><span>状态查询 URL（可选）</span><input type="text" class="input mono" id="rcCustomStatusUrl" placeholder="/api/checkin/status"></label>
+            <label class="field"><span>成功关键字（可选）</span><input type="text" class="input mono" id="rcCustomKeyword" placeholder="例如 success 或 签到成功"></label>
+          </div>
+        </div>
+
+        <div class="ps-sec">
+          <div class="ps-sec-hd"><h4>网络代理与备注</h4></div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px">
+            <label class="field"><span>网络出口</span>
+              <select class="input" id="rcProxyMode">
+                <option value="system">跟随本机系统代理（推荐）</option>
+                <option value="direct">直连（不走代理）</option>
+                <option value="slot">绑定网关代理槽位</option>
+                <option value="custom">自定义代理地址</option>
+              </select>
+            </label>
+            <label class="field" id="rcProxySlotWrap" hidden><span>选择网关代理槽位</span><select class="input" id="rcProxySlot"></select></label>
+            <label class="field" id="rcProxyUrlWrap" hidden><span>自定义代理 URL</span><input type="text" class="input mono" id="rcProxyUrl" placeholder="http://127.0.0.1:7890"></label>
+          </div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center">
+            <label class="field"><span>备注</span><input type="text" class="input" id="rcNote" placeholder="例如：主号 / 每日领 $20"></label>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);margin-top:16px">
+              <input type="checkbox" id="rcInsecureTls"> 跳过 TLS 证书校验
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="drawer-ft">
+      <button type="button" class="btn" id="btnCancelRelayDrawer">取消</button>
+      <button type="button" class="btn primary" id="btnRelayDoPaste">智能识别并导入</button>
+      <button type="button" class="btn primary" id="btnRelaySaveForm" hidden>保存配置</button>
+    </div>
+  </div>
+</div>
+
 <!-- 抽屉：账号深度透视（今日分模型消耗 + 积分包到期时间线） -->
 <div class="drawer-mask" id="acctDrawer" hidden>
   <div class="drawer" role="dialog" aria-modal="true" aria-label="账号深度透视">
@@ -2464,6 +2708,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     reqTotal: 0,
     tasksData: null,
     historyRows: [],
+    relayData: null,
+    relayMode: 'paste',
     providers: [],
     provTestMap: {},
     qoderStatus: null,
@@ -2956,9 +3202,14 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   }
 
   async function loadTasksView(){
-    const [tasks, hist] = await Promise.allSettled([apiGet('/tasks'), apiGet('/activity/history')]);
+    const [tasks, hist, relay] = await Promise.allSettled([
+      apiGet('/tasks'),
+      apiGet('/activity/history'),
+      apiGet('/relay-checkins'),
+    ]);
     if(tasks.status === 'fulfilled') STATE.tasksData = tasks.value;
     if(hist.status === 'fulfilled') STATE.historyRows = hist.value.rows || [];
+    if(relay.status === 'fulfilled') STATE.relayData = relay.value;
     renderTasks();
   }
 
@@ -4238,18 +4489,256 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       $('swPreferFlash').checked = !!STATE.settings.daily_chat_prefer_flash;
     }
 
-    const TASK_NAMES = {checkin: '每日签到', travel: '猫猫旅行', streak: '连登抽奖', night: '夜猫子', daily_chat: '国际活跃', growth: '成长任务', account_add: '入库签到'};
-    const rows = STATE.historyRows || [];
+    const TASK_NAMES = {checkin: '每日签到', travel: '猫猫旅行', streak: '连登抽奖', night: '夜猫子', daily_chat: '国际活跃', growth: '成长任务', account_add: '入库签到', relay_checkin: '中转站签到', relay_status: '中转站巡检'};
+    const wbRows = (STATE.historyRows || []).map(r => ({
+      ts: (r.ts || r.iso || r.time || '').replace('T', ' ').slice(0, 19),
+      actor: r.nickname || r.uid || '—',
+      task: String(r.task || r.kind || r.type || 'checkin'),
+      msg: r.message || r.msg || r.detail || (r.ok ? '成功' : '—'),
+    }));
+    const rlHist = ((STATE.relayData && STATE.relayData.history) || []).map(h => ({
+      ts: String(h.ts || '').replace('T', ' ').slice(0, 19),
+      actor: h.site_name || h.site_id || '—',
+      task: h.action === 'status' ? 'relay_status' : 'relay_checkin',
+      msg: h.message || (h.ok ? '成功' : '失败'),
+    }));
+    const rows = wbRows.concat(rlHist).sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
     if(!rows.length){
       $('historyBody').innerHTML = '<tr><td colspan="4" class="empty">暂无签到与活跃记录</td></tr>';
     } else {
-      $('historyBody').innerHTML = rows.slice(0, 20).map(r => {
-        const tm = (r.ts || r.iso || r.time || '').replace('T', ' ').slice(0, 19) || '—';
-        const tRaw = String(r.task || r.kind || r.type || 'checkin');
-        const tName = TASK_NAMES[tRaw] || tRaw;
-        return '<tr><td class="mono muted">' + esc(tm) + '</td><td>' + esc(r.nickname || r.uid || '—') + '</td><td><span class="badge">' + esc(tName) + '</span></td><td>' + esc(r.message || r.msg || r.detail || (r.ok ? '成功' : '—')) + '</td></tr>';
+      $('historyBody').innerHTML = rows.slice(0, 28).map(r => {
+        const tm = r.ts || '—';
+        const tName = TASK_NAMES[r.task] || r.task;
+        const bCls = r.task.startsWith('relay_') ? 'badge accent' : 'badge';
+        return '<tr><td class="mono muted">' + esc(tm) + '</td><td>' + esc(r.actor) + '</td><td><span class="' + bCls + '">' + esc(tName) + '</span></td><td>' + esc(r.msg) + '</td></tr>';
       }).join('');
     }
+    renderRelayCheckins();
+  }
+
+  function fmtTokenTtl(sec){
+    if(sec == null) return '';
+    if(sec <= 0) return 'Token 已过期';
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    if(d >= 1) return 'Token 余 ' + d + '天' + (h ? (h + '时') : '');
+    const m = Math.max(1, Math.floor((sec % 3600) / 60));
+    return h >= 1 ? ('Token 余 ' + h + '时' + m + '分') : ('Token 余 ' + m + '分');
+  }
+
+  function fmtTsShort(ts){
+    if(!ts) return '';
+    try {
+      const d = new Date(Number(ts) * 1000);
+      const pad = n => String(n).padStart(2, '0');
+      return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    } catch(e){ return ''; }
+  }
+
+  function renderRelayCheckins(){
+    const data = STATE.relayData || {};
+    const sum = data.summary || {};
+    const cfg = data.config || {};
+    const sites = Array.isArray(data.sites) ? data.sites : [];
+
+    if($('swRelayAuto')) $('swRelayAuto').checked = cfg.auto_enabled !== false;
+    if($('rkChecked')) $('rkChecked').textContent = (sum.checked_in_today || 0) + ' / ' + (sum.ready || 0);
+    if($('rkReward')) $('rkReward').textContent = '+$' + Number(sum.today_reward_total || 0).toFixed(2);
+    if($('rkBalance')) $('rkBalance').textContent = (sum.total_balance != null) ? ('$' + Number(sum.total_balance).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})) : '—';
+    const hrs = Array.isArray(cfg.schedule_hours) && cfg.schedule_hours.length ? cfg.schedule_hours : [0, 9, 12, 21];
+    if($('rkSchedule')) $('rkSchedule').textContent = hrs.map(h => String(h).padStart(2, '0') + ':00').join(' / ');
+
+    const grid = $('relayCheckinGrid');
+    if(!grid) return;
+    if(!sites.length){
+      grid.innerHTML = '<div class="relay-empty" style="grid-column:1/-1">' +
+        '<div style="font-weight:750;font-size:14px">还没有托管任何外部中转站</div>' +
+        '<div class="muted" style="font-size:12px;max-width:560px;line-height:1.6">支持 <b>Sub2API</b>（兑换页 / 仪表盘 / 周期日历 / 福利补给页）与 <b>New API / One API / Veloera</b>，也支持一键导入你常用的 6 大中转站模板，配置好 Token 后每天定时自动签到并统计全站余额。</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px">' +
+          '<button type="button" class="btn primary sm" data-rempty="presets">一键导入常用 6 站模板</button>' +
+          '<button type="button" class="btn sm" data-rempty="paste">⚡ 浏览器脚本极速导入</button>' +
+          '<button type="button" class="btn sm" data-rempty="form">+ 手动添加网址</button>' +
+        '</div></div>';
+      return;
+    }
+
+    grid.innerHTML = sites.map(s => {
+      const st = s.state || {};
+      const ex = st.extra || {};
+      const checkedNow = !!st.checked_in_now;
+      const lastSt = st.last_status || 'never';
+      const cardCls = 'relay-card' + (s.enabled === false ? ' off' : '') + (checkedNow ? ' done' : ((lastSt === 'auth_expired' || lastSt === 'blocked_captcha' || lastSt === 'error') ? ' err' : ''));
+
+      let statusBadge = '<span class="badge">待签到</span>';
+      if(!s.has_credentials){
+        statusBadge = '<span class="badge warn">待导入凭据</span>';
+      } else if(checkedNow){
+        statusBadge = '<span class="badge ok">✓ 本轮已签' + (st.today_reward != null ? (' +$' + Number(st.today_reward).toFixed(2).replace(/\.00$/, '')) : '') + '</span>';
+      } else if(lastSt === 'auth_expired'){
+        statusBadge = '<span class="badge bad">Token 失效</span>';
+      } else if(lastSt === 'blocked_captcha'){
+        statusBadge = '<span class="badge warn">需人工过验证</span>';
+      } else if(lastSt === 'error'){
+        statusBadge = '<span class="badge bad">上次失败</span>';
+      }
+
+      let tokBadge = '';
+      if(s.has_refresh_token){
+        tokBadge = '<span class="badge ok" title="已配置 RefreshToken，到期自动静默续期">自动续期</span>';
+      } else if(s.token_health === 'expired'){
+        tokBadge = '<span class="badge bad">Token 已过期</span>';
+      } else if(s.token_health === 'expiring'){
+        tokBadge = '<span class="badge warn">' + esc(fmtTokenTtl(s.token_expires_in_sec)) + '</span>';
+      } else if(s.token_expires_in_sec > 0){
+        tokBadge = '<span class="badge">' + esc(fmtTokenTtl(s.token_expires_in_sec)) + '</span>';
+      }
+
+      const balStr = (st.balance != null)
+        ? ('$' + Number(st.balance).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}))
+        : '—';
+      const metaChips = [];
+      if(st.streak != null) metaChips.push('连签 ' + st.streak + ' 天');
+      if(st.month_count != null) metaChips.push('本月 ' + st.month_count + ' 次');
+      if(st.next_reset_iso){
+        try {
+          const nd = new Date(st.next_reset_iso);
+          const pad = n => String(n).padStart(2, '0');
+          metaChips.push('下次重置 ' + pad(nd.getHours()) + ':' + pad(nd.getMinutes()));
+        } catch(e){}
+      }
+      if(ex.boxes_total > 0) metaChips.push('未开补给箱 ×' + ex.boxes_total);
+      if(ex.rebate_times != null && ex.rebate_max) metaChips.push('今日返还 ' + ex.rebate_times + '/' + ex.rebate_max);
+      if(st.account_label) metaChips.push(st.account_label);
+
+      return '<div class="' + cardCls + '" data-rid="' + esc(s.id) + '">' +
+        '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">' +
+          '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
+            provAvatar({id: s.name || s.id, name: s.name}) +
+            '<div style="min-width:0">' +
+              '<div style="display:flex;align-items:center;gap:6px">' +
+                '<b style="font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(s.name) + '</b>' +
+                '<a href="' + esc(s.page_url || s.base_url) + '" target="_blank" rel="noopener noreferrer" class="muted" style="font-size:11.5px;text-decoration:none" title="打开网页签到页">↗</a>' +
+              '</div>' +
+              '<div class="mono muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(s.base_url.replace(/^https?:\/\//, '')) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<input type="checkbox" class="toggle" data-rtoggle="' + esc(s.id) + '"' + (s.enabled !== false ? ' checked' : '') + ' title="启用/暂停自动签到">' +
+        '</div>' +
+        '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
+          statusBadge +
+          '<span class="badge accent">' + esc(s.adapter_label || s.adapter) + '</span>' +
+          tokBadge +
+          (s.turnstile_login ? '<span class="badge" title="该站点登录页有 Turnstile 人机验证，已自动使用 Token 模式">Token模式</span>' : '') +
+        '</div>' +
+        '<div class="relay-bal-row">' +
+          '<div><div class="muted" style="font-size:10.5px">当前余额</div><div class="relay-bal num">' + esc(balStr) + '</div></div>' +
+          '<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;max-width:60%">' +
+            (metaChips.length ? metaChips.map(c => '<span class="badge" style="font-size:10.5px">' + esc(c) + '</span>').join('') : (s.has_credentials ? (checkedNow ? '<span class="badge ok" style="font-size:10.5px">本轮已完成</span>' : (st.last_checked_at ? '<span class="muted" style="font-size:11px">状态正常</span>' : '<span class="muted" style="font-size:11px">等待首次检测</span>')) : '<span class="muted" style="font-size:11px">点击导入 Token</span>')) +
+          '</div>' +
+        '</div>' +
+        '<div class="relay-msg">' +
+          '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(st.last_message || s.note || '') + '">' + esc(st.last_message || s.note || '尚未执行') + '</span>' +
+          (st.last_checked_at ? '<span class="mono muted" style="font-size:10.5px;flex-shrink:0">' + esc(fmtTsShort(st.last_checked_at)) + '</span>' : '') +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--line)">' +
+          (s.has_credentials
+            ? '<button type="button" class="btn sm ' + (checkedNow ? '' : 'primary') + '" data-rrun="' + esc(s.id) + '">' + (checkedNow ? '再签一次' : '立即签到') + '</button>'
+            : '<button type="button" class="btn sm primary" data-rquick="' + esc(s.id) + '">导入 Token</button>') +
+          '<button type="button" class="btn sm" data-rstat="' + esc(s.id) + '">查余额</button>' +
+          '<button type="button" class="btn sm" data-rprov="' + esc(s.id) + '" title="把该中转站一键接入网关的聚合渠道用于调用模型">接入渠道</button>' +
+          '<button type="button" class="btn sm" data-redit="' + esc(s.id) + '">编辑</button>' +
+          '<button type="button" class="btn sm danger" data-rdel="' + esc(s.id) + '" style="margin-left:auto">删除</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  const RELAY_SNIPPET = "(() => { const d = JSON.stringify({url: location.href, auth_token: localStorage.getItem('auth_token') || localStorage.getItem('token') || '', refresh_token: localStorage.getItem('refresh_token') || ''}); try { copy(d); console.log('✅ 已复制到剪贴板，请切回网关粘贴'); } catch (e) { navigator.clipboard.writeText(d).then(() => console.log('✅ 已复制到剪贴板')).catch(() => prompt('请全选复制下方内容:', d)); } })();";
+
+  function setRelayDrawerTab(mode){
+    STATE.relayMode = mode === 'form' ? 'form' : 'paste';
+    $('rcTabPaste').hidden = STATE.relayMode !== 'paste';
+    $('rcTabForm').hidden = STATE.relayMode !== 'form';
+    $('btnRelayDoPaste').hidden = STATE.relayMode !== 'paste';
+    $('btnRelaySaveForm').hidden = STATE.relayMode !== 'form';
+    document.querySelectorAll('#rcModeTabs button').forEach(b => {
+      b.classList.toggle('active', b.dataset.rctab === STATE.relayMode);
+    });
+  }
+
+  function syncRelayFormVisibility(){
+    const adp = $('rcAdapter') ? $('rcAdapter').value : 'auto';
+    if($('rcCustomWrap')) $('rcCustomWrap').hidden = adp !== 'custom_http';
+    if($('rcNewApiRow')) $('rcNewApiRow').hidden = !(adp === 'newapi_checkin' || adp === 'custom_http');
+    const pm = $('rcProxyMode') ? $('rcProxyMode').value : 'system';
+    if($('rcProxySlotWrap')) $('rcProxySlotWrap').hidden = pm !== 'slot';
+    if($('rcProxyUrlWrap')) $('rcProxyUrlWrap').hidden = pm !== 'custom';
+  }
+
+  function fillRelayProxySlots(selectedSlot){
+    const slots = (STATE.relayData && STATE.relayData.proxy_slots) || [];
+    const sel = $('rcProxySlot');
+    if(sel){
+      sel.innerHTML = slots.length
+        ? slots.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name + (s.url_masked ? (' (' + s.url_masked + ')') : '')) + '</option>').join('')
+        : '<option value="">（尚未在设置页配置代理槽位）</option>';
+      if(selectedSlot) sel.value = selectedSlot;
+    }
+    const pSel = $('rcPasteProxy');
+    if(pSel){
+      const baseOpts = '<option value="system">跟随本机系统代理（推荐）</option><option value="direct">直连（不走代理）</option>';
+      const slotOpts = slots.map(s => '<option value="slot:' + esc(s.id) + '">槽位：' + esc(s.name) + '</option>').join('');
+      pSel.innerHTML = baseOpts + slotOpts;
+    }
+  }
+
+  function openRelayDrawer(mode, siteObj){
+    if($('rcSnippetBox')) $('rcSnippetBox').textContent = RELAY_SNIPPET;
+    const presets = (STATE.relayData && STATE.relayData.presets) || [];
+    if($('rcPresetChips')){
+      $('rcPresetChips').innerHTML = presets.map((p, idx) =>
+        '<button type="button" class="preset-chip" data-rpreset="' + idx + '">+ ' + esc(p.name) + '</button>'
+      ).join('');
+    }
+    fillRelayProxySlots(siteObj && siteObj.proxy_slot);
+    $('rcPasteInput').value = '';
+    $('rcDetectHint').style.display = 'none';
+    const isEdit = !!(siteObj && siteObj.id);
+    $('rcDrawerTitle').textContent = isEdit ? ('编辑中转站：' + (siteObj.name || siteObj.id)) : '添加外部中转站签到';
+    $('rcId').value = isEdit ? siteObj.id : '';
+    $('rcUrl').value = isEdit ? (siteObj.page_url || siteObj.base_url || '') : '';
+    $('rcName').value = isEdit ? (siteObj.name || '') : '';
+    $('rcAdapter').value = isEdit ? (siteObj.adapter || 'auto') : 'auto';
+    $('rcApiBase').value = isEdit ? (siteObj.api_base_url || '') : '';
+    $('rcToken').value = '';
+    $('rcToken').type = 'password';
+    if($('btnToggleRcToken')) $('btnToggleRcToken').textContent = '显示';
+    $('rcRefreshToken').value = '';
+    $('rcUserId').value = isEdit ? (siteObj.user_id || '') : '';
+    $('rcCookie').value = '';
+    $('rcEmail').value = '';
+    $('rcPassword').value = '';
+    $('rcProxyMode').value = isEdit ? (siteObj.proxy_mode || 'system') : 'system';
+    $('rcProxyUrl').value = isEdit ? (siteObj.proxy_url || '') : '';
+    $('rcInsecureTls').checked = !!(isEdit && siteObj.insecure_tls);
+    $('rcNote').value = isEdit ? (siteObj.note || '') : '';
+    const cs = (isEdit && siteObj.custom) || {};
+    $('rcCustomCheckinUrl').value = cs.checkin_url || '';
+    $('rcCustomStatusUrl').value = cs.status_url || '';
+    $('rcCustomMethod').value = cs.checkin_method || 'POST';
+    $('rcCustomKeyword').value = cs.success_keyword || '';
+
+    const hasCred = !!(isEdit && siteObj.has_credentials);
+    $('rcCredStatus').hidden = !hasCred;
+    $('rcCredStatus').textContent = hasCred ? ('已保存：' + (siteObj.token_masked || (siteObj.has_cookie ? 'Cookie' : '凭据')) + (siteObj.has_refresh_token ? ' + RefreshToken' : '')) : '';
+    const hasTs = !!(isEdit && siteObj.turnstile_login);
+    $('rcTurnstileWarn').hidden = !hasTs;
+    $('rcEmail').disabled = hasTs;
+    $('rcPassword').disabled = hasTs;
+
+    setRelayDrawerTab(mode || (isEdit ? 'form' : 'paste'));
+    syncRelayFormVisibility();
+    $('relayDrawer').hidden = false;
   }
 
   const PROVIDER_PRESETS = [
@@ -5219,6 +5708,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       {label: '默认出口切换为：国际版', hint: 'Route', run: () => switchDefaultRealm('intl')},
       {label: '默认出口切换为：国内版', hint: 'Route', run: () => switchDefaultRealm('cn')},
       {label: '执行一键全部每日签到', hint: 'Tasks', run: () => { goTab('tasks'); $('btnRunAllDaily').click(); }},
+      {label: '外部中转站一键全站签到', hint: 'Relay', run: () => { goTab('tasks'); if($('btnRelayRunAll')) $('btnRelayRunAll').click(); }},
+      {label: '极速导入外部中转站 Token', hint: 'Relay', run: () => { goTab('tasks'); openRelayDrawer('paste'); }},
       {label: '切换浅色 / 深色主题', hint: 'Theme', run: () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark')},
       {label: '开关自动刷新（10 秒）', hint: 'Poll', run: () => setAutoRefresh(!STATE.autoRefresh)},
       {label: '立即刷新全部数据', hint: '快捷键 R', run: () => refreshAll().then(() => toast('已刷新', 'ok'))},
@@ -6139,14 +6630,266 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const btn = $('btnRunAllDaily');
       btn.disabled = true;
       const steps = ['/accounts/daily-chat', '/accounts/checkin', '/tasks/travel', '/tasks/streak-bonus', '/tasks/night'];
+      if(STATE.relayData && STATE.relayData.summary && STATE.relayData.summary.ready > 0){
+        steps.push('/relay-checkins/run');
+      }
       let okCnt = 0;
       for(const ep of steps){ try { await apiPost(ep, {}); okCnt++; } catch(e){} }
       btn.disabled = false;
       toast('每日任务已执行（成功触发 ' + okCnt + '/' + steps.length + ' 项）', okCnt ? 'ok' : 'warn');
       await refreshAll();
+      if(STATE.tab === 'tasks') await loadTasksView();
     };
     $('swPreferFlash').onchange = () => apiPost('/settings/save', {daily_chat_prefer_flash: $('swPreferFlash').checked})
       .then(() => toast('已保存打卡模型偏好', 'ok')).catch(e => toast(e.message, 'bad'));
+
+    // External Relay Check-in Controls
+    if($('swRelayAuto')) $('swRelayAuto').onchange = async () => {
+      try {
+        STATE.relayData = await apiPost('/relay-checkins/save', {config: {auto_enabled: $('swRelayAuto').checked}});
+        renderRelayCheckins();
+        toast($('swRelayAuto').checked ? '已开启中转站后台定时签到' : '已暂停中转站后台定时签到', 'ok');
+      } catch(e){ toast(e.message, 'bad'); }
+    };
+    if($('btnRelaySchedule')) $('btnRelaySchedule').onclick = async () => {
+      const cur = ((STATE.relayData && STATE.relayData.config && STATE.relayData.config.schedule_hours) || [0, 9, 12, 21]).join(',');
+      const ans = prompt('设置每日自动签到的北京时间整点（0-23，英文逗号分隔；建议保留 0,9,12,21 以覆盖 00:00 与 12:00 周期刷新）：', cur);
+      if(ans === null) return;
+      try {
+        STATE.relayData = await apiPost('/relay-checkins/save', {config: {schedule_hours: ans}});
+        renderRelayCheckins();
+        toast('已更新中转站定时签到整点', 'ok');
+      } catch(e){ toast(e.message, 'bad'); }
+    };
+    const doImportRelayPresets = async () => {
+      try {
+        const r = await apiPost('/relay-checkins/presets', {});
+        STATE.relayData = r;
+        renderRelayCheckins();
+        const added = (r.added || []).length;
+        const skipped = (r.skipped || []).length;
+        toast(added ? ('已导入 ' + added + ' 个常用中转站' + (skipped ? ('（跳过已存在 ' + skipped + ' 个）') : '')) : '常用 6 个站点均已存在，无需重复导入', added ? 'ok' : 'info');
+      } catch(e){ toast(e.message, 'bad'); }
+    };
+    if($('btnRelayPresets')) $('btnRelayPresets').onclick = doImportRelayPresets;
+    if($('btnRelayQuickImport')) $('btnRelayQuickImport').onclick = () => openRelayDrawer('paste');
+    if($('btnRelayAdd')) $('btnRelayAdd').onclick = () => openRelayDrawer('form');
+    if($('btnRelayRefreshAll')) $('btnRelayRefreshAll').onclick = async () => {
+      const b = $('btnRelayRefreshAll');
+      b.disabled = true; const prev = b.textContent; b.textContent = '刷新中…';
+      try {
+        const r = await apiPost('/relay-checkins/status', {});
+        STATE.relayData = Object.assign({}, STATE.relayData || {}, {summary: r.summary, sites: r.sites, history: r.history});
+        renderTasks();
+        toast('余额与状态已刷新（成功 ' + (r.succeeded || 0) + '，失败 ' + (r.failed || 0) + '）', r.failed ? 'warn' : 'ok');
+      } catch(e){ toast(e.message, 'bad'); }
+      finally { b.disabled = false; b.textContent = prev; }
+    };
+    if($('btnRelayRunAll')) $('btnRelayRunAll').onclick = async () => {
+      const b = $('btnRelayRunAll');
+      b.disabled = true; const prev = b.textContent; b.textContent = '签到执行中…';
+      try {
+        const r = await apiPost('/relay-checkins/run', {force: false});
+        STATE.relayData = Object.assign({}, STATE.relayData || {}, {summary: r.summary, sites: r.sites, history: r.history});
+        renderTasks();
+        const lines = (r.results || []).map(x => (x.ok ? '✓ ' : '✕ ') + (x.site_name || x.site_id) + ': ' + (x.message || ''));
+        if($('taskLogBox') && lines.length) $('taskLogBox').textContent = lines.join('\n');
+        toast('全站签到完成：新签 ' + (r.succeeded || 0) + ' · 已签 ' + (r.already || 0) + (r.failed ? (' · 失败 ' + r.failed) : ''), r.failed ? 'warn' : 'ok');
+      } catch(e){ toast(e.message, 'bad'); }
+      finally { b.disabled = false; b.textContent = prev; }
+    };
+    if($('relayCheckinGrid')) $('relayCheckinGrid').onclick = async e => {
+      const emp = e.target.closest('button[data-rempty]');
+      if(emp){
+        if(emp.dataset.rempty === 'presets') return doImportRelayPresets();
+        if(emp.dataset.rempty === 'paste') return openRelayDrawer('paste');
+        return openRelayDrawer('form');
+      }
+      const tog = e.target.closest('input[data-rtoggle]');
+      if(tog){
+        const sid = tog.dataset.rtoggle;
+        try {
+          STATE.relayData = await apiPost('/relay-checkins/save', {site: {id: sid, enabled: tog.checked}});
+          renderRelayCheckins();
+          toast(tog.checked ? '已启用该站点自动签到' : '已暂停该站点自动签到', 'ok');
+        } catch(err){ tog.checked = !tog.checked; toast(err.message, 'bad'); }
+        return;
+      }
+      const btn = e.target.closest('button');
+      if(!btn) return;
+      const sites = (STATE.relayData && STATE.relayData.sites) || [];
+      if(btn.dataset.rquick){
+        openRelayDrawer('paste');
+        return;
+      }
+      if(btn.dataset.redit){
+        const hit = sites.find(x => x.id === btn.dataset.redit);
+        if(hit) openRelayDrawer('form', hit);
+        return;
+      }
+      if(btn.dataset.rdel){
+        const hit = sites.find(x => x.id === btn.dataset.rdel);
+        if(!confirm('确认删除中转站「' + ((hit && hit.name) || btn.dataset.rdel) + '」及其签到记录？')) return;
+        try {
+          STATE.relayData = await apiPost('/relay-checkins/delete', {id: btn.dataset.rdel});
+          renderTasks();
+          toast('已删除中转站', 'ok');
+        } catch(err){ toast(err.message, 'bad'); }
+        return;
+      }
+      if(btn.dataset.rstat || btn.dataset.rrun){
+        const sid = btn.dataset.rstat || btn.dataset.rrun;
+        const isRun = !!btn.dataset.rrun;
+        const prev = btn.textContent;
+        btn.disabled = true; btn.textContent = isRun ? '签到中…' : '查询中…';
+        try {
+          const r = await apiPost(isRun ? '/relay-checkins/run' : '/relay-checkins/status', {id: sid, force: isRun});
+          STATE.relayData = Object.assign({}, STATE.relayData || {}, {summary: r.summary, sites: r.sites, history: r.history});
+          renderTasks();
+          if($('taskLogBox')) $('taskLogBox').textContent = '[' + (r.site_name || sid) + '] ' + (r.message || '');
+          toast((r.site_name || sid) + '：' + (r.message || (r.ok ? '成功' : '失败')), r.ok ? 'ok' : (r.status === 'blocked_captcha' ? 'warn' : 'bad'));
+        } catch(err){ toast(err.message, 'bad'); }
+        finally { btn.disabled = false; btn.textContent = prev; }
+        return;
+      }
+      if(btn.dataset.rprov){
+        const hit = sites.find(x => x.id === btn.dataset.rprov);
+        if(!hit) return;
+        const apiKey = prompt('把「' + hit.name + '」接入到本网关的【聚合渠道】以统一调度它的签到余额！\n请粘贴你在该中转站创建的 API Key（sk-...，可留空稍后在聚合渠道抽屉里补填）：', '');
+        if(apiKey === null) return;
+        btn.disabled = true;
+        try {
+          const r = await apiPost('/relay-checkins/to-provider', {id: hit.id, api_key: apiKey.trim()});
+          if(Array.isArray(r.pools)) STATE.providers = r.pools;
+          if(r.config_revision != null) syncCpRev(r.config_revision);
+          toast('已将「' + hit.name + '」接入聚合渠道（前缀 ' + ((r.pool && r.pool.prefix) || '') + '），可到「聚合渠道」页拉取模型并测通', 'ok');
+        } catch(err){ toast(err.message, 'bad'); }
+        finally { btn.disabled = false; }
+      }
+    };
+
+    // Relay Drawer events
+    if($('btnCloseRelayDrawer')) $('btnCloseRelayDrawer').onclick = () => { $('relayDrawer').hidden = true; };
+    if($('btnCancelRelayDrawer')) $('btnCancelRelayDrawer').onclick = () => { $('relayDrawer').hidden = true; };
+    if($('relayDrawer')) $('relayDrawer').addEventListener('click', e => { if(e.target === $('relayDrawer')) $('relayDrawer').hidden = true; });
+    if($('rcModeTabs')) $('rcModeTabs').onclick = e => {
+      const b = e.target.closest('button[data-rctab]');
+      if(b) setRelayDrawerTab(b.dataset.rctab);
+    };
+    if($('btnCopyRelaySnippet')) $('btnCopyRelaySnippet').onclick = () => copyText(RELAY_SNIPPET, '提取代码已复制！去中转站按 F12 → Console 粘贴回车即可');
+    if($('btnToggleRcToken')) $('btnToggleRcToken').onclick = () => {
+      const inp = $('rcToken');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      $('btnToggleRcToken').textContent = show ? '隐藏' : '显示';
+    };
+    if($('rcAdapter')) $('rcAdapter').onchange = syncRelayFormVisibility;
+    if($('rcProxyMode')) $('rcProxyMode').onchange = syncRelayFormVisibility;
+    if($('rcPresetChips')) $('rcPresetChips').onclick = e => {
+      const b = e.target.closest('button[data-rpreset]');
+      if(!b) return;
+      const presets = (STATE.relayData && STATE.relayData.presets) || [];
+      const p = presets[Number(b.dataset.rpreset)];
+      if(!p) return;
+      $('rcUrl').value = p.page_url || p.base_url || '';
+      $('rcName').value = p.name || '';
+      $('rcAdapter').value = p.adapter || 'auto';
+      $('rcApiBase').value = p.api_base_url || '';
+      $('rcNote').value = p.note || '';
+      const hasTs = !!p.turnstile_login;
+      $('rcTurnstileWarn').hidden = !hasTs;
+      $('rcEmail').disabled = hasTs;
+      $('rcPassword').disabled = hasTs;
+      syncRelayFormVisibility();
+      toast('已套用「' + p.name + '」模板，填入 Token 即可保存', 'info');
+    };
+    if($('btnRelayDetect')) $('btnRelayDetect').onclick = async () => {
+      const url = ($('rcUrl').value || '').trim();
+      if(!url){ toast('请先输入中转站网址', 'warn'); return; }
+      const b = $('btnRelayDetect');
+      b.disabled = true; const prev = b.textContent; b.textContent = '探测中…';
+      try {
+        const r = await apiPost('/relay-checkins/detect', {
+          url,
+          proxy_mode: $('rcProxyMode').value,
+          proxy_slot: $('rcProxySlot').value,
+          proxy_url: $('rcProxyUrl').value.trim(),
+          insecure_tls: $('rcInsecureTls').checked,
+        });
+        if(r.name && !$('rcName').value.trim()) $('rcName').value = r.name;
+        if(r.adapter) $('rcAdapter').value = r.adapter;
+        if(r.api_base_url) $('rcApiBase').value = r.api_base_url;
+        const hasTs = !!r.turnstile_login;
+        $('rcTurnstileWarn').hidden = !hasTs;
+        $('rcEmail').disabled = hasTs;
+        $('rcPassword').disabled = hasTs;
+        $('rcDetectHint').style.display = 'block';
+        $('rcDetectHint').textContent = '✓ ' + (r.hint || ('识别成功：' + (r.adapter_label || r.adapter))) + (r.version ? (' (v' + r.version + ')') : '');
+        syncRelayFormVisibility();
+        toast('已识别：' + (r.name || '') + ' · ' + (r.adapter_label || r.adapter), 'ok');
+      } catch(err){
+        $('rcDetectHint').style.display = 'block';
+        $('rcDetectHint').textContent = '✕ ' + err.message;
+        toast(err.message, 'bad');
+      } finally { b.disabled = false; b.textContent = prev; }
+    };
+    if($('btnRelayDoPaste')) $('btnRelayDoPaste').onclick = async () => {
+      const raw = ($('rcPasteInput').value || '').trim();
+      if(!raw){ toast('请先粘贴提取到的 JSON 或文本', 'warn'); return; }
+      const b = $('btnRelayDoPaste');
+      b.disabled = true; const prev = b.textContent; b.textContent = '识别导入中…';
+      try {
+        const pv = $('rcPasteProxy').value || 'system';
+        const pm = pv.startsWith('slot:') ? 'slot' : pv;
+        const ps = pv.startsWith('slot:') ? pv.slice(5) : '';
+        const r = await apiPost('/relay-checkins/import-paste', {raw_text: raw, proxy_mode: pm, proxy_slot: ps});
+        STATE.relayData = r;
+        $('relayDrawer').hidden = true;
+        renderTasks();
+        const saved = r.saved_site || {};
+        toast((r.matched_existing ? '已更新「' : '已导入「') + (saved.name || saved.base_url || '中转站') + '」凭据，可立即点「立即签到」测试！', 'ok');
+      } catch(err){ toast(err.message, 'bad'); }
+      finally { b.disabled = false; b.textContent = prev; }
+    };
+    if($('btnRelaySaveForm')) $('btnRelaySaveForm').onclick = async () => {
+      const url = ($('rcUrl').value || '').trim();
+      if(!url){ toast('请输入站点网址', 'warn'); return; }
+      const b = $('btnRelaySaveForm');
+      b.disabled = true;
+      try {
+        const site = {
+          id: $('rcId').value.trim() || undefined,
+          name: $('rcName').value.trim(),
+          base_url: url,
+          page_url: url,
+          api_base_url: $('rcApiBase').value.trim(),
+          adapter: $('rcAdapter').value,
+          turnstile_login: !$('rcTurnstileWarn').hidden,
+          proxy_mode: $('rcProxyMode').value,
+          proxy_slot: $('rcProxySlot').value,
+          proxy_url: $('rcProxyUrl').value.trim(),
+          insecure_tls: $('rcInsecureTls').checked,
+          auth_token: $('rcToken').value.trim(),
+          refresh_token: $('rcRefreshToken').value.trim(),
+          user_id: $('rcUserId').value.trim(),
+          cookie: $('rcCookie').value.trim(),
+          email: $('rcEmail').disabled ? '' : $('rcEmail').value.trim(),
+          password: $('rcPassword').disabled ? '' : $('rcPassword').value.trim(),
+          note: $('rcNote').value.trim(),
+          custom: {
+            checkin_url: $('rcCustomCheckinUrl').value.trim(),
+            status_url: $('rcCustomStatusUrl').value.trim(),
+            checkin_method: $('rcCustomMethod').value,
+            success_keyword: $('rcCustomKeyword').value.trim(),
+          },
+        };
+        STATE.relayData = await apiPost('/relay-checkins/save', {site});
+        $('relayDrawer').hidden = true;
+        renderTasks();
+        toast('中转站签到配置已保存', 'ok');
+      } catch(err){ toast(err.message, 'bad'); }
+      finally { b.disabled = false; }
+    };
 
     // Providers — Smart Add & Local Discovery
     $('btnSmartAdd').onclick = async () => {

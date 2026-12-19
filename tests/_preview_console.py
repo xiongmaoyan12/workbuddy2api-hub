@@ -484,6 +484,87 @@ def payload(path, query, active, selected_models=None):
                 {"seq": 5, "phase": "complete", "at": "2026-12-16T12:55:01.420Z", "status": 200, "outcome": "ok", "latency_ms": 1420},
             ],
         }
+    if path == "/relay-checkins":
+        return {
+            "schema_version": 1,
+            "revision": 3,
+            "config": {"auto_enabled": True, "schedule_hours": [0, 9, 12, 21]},
+            "summary": {
+                "total": 6, "enabled": 6, "ready": 5, "checked_in_today": 3,
+                "pending_today": 2, "auth_expired": 0, "blocked_captcha": 0,
+                "total_balance": 2486.35, "today_reward_total": 410.0,
+                "auto_enabled": True, "schedule_hours": [0, 9, 12, 21], "today_bj": "2026-12-19",
+            },
+            "proxy_slots": [{"id": "slot-demo", "name": "演示代理槽", "url_masked": "http••••7890"}],
+            "presets": [
+                {"id": "apikey-casa", "name": "大肥鱼", "base_url": "https://apikey.casa", "page_url": "https://apikey.casa/redeem", "api_base_url": "https://apikey.casa/v1", "adapter": "sub2api_redeem", "turnstile_login": False},
+                {"id": "omniai", "name": "OmniAi", "base_url": "https://sub.omniai.cc", "page_url": "https://sub.omniai.cc/custom/daily-checkin", "api_base_url": "https://sub.omniai.cc/v1", "adapter": "sub2api_custom_checkin", "turnstile_login": False},
+                {"id": "apifuli", "name": "AI福利站", "base_url": "https://apifuli.com", "page_url": "https://apifuli.com/checkin", "api_base_url": "https://apifuli.com/v1", "adapter": "sub2api_redeem", "turnstile_login": False},
+                {"id": "chatflowsai", "name": "ChatflowsAI", "base_url": "https://ai.chatflowsai.com", "page_url": "https://ai.chatflowsai.com/custom/daily-checkin", "api_base_url": "https://ai.chatflowsai.com/v1", "adapter": "sub2api_custom_checkin", "turnstile_login": False},
+                {"id": "jarvisai", "name": "贾维斯公益站", "base_url": "https://jarvisai.to", "page_url": "https://jarvisai.to/custom/perks", "api_base_url": "https://jarvisai.to/v1", "adapter": "sub2api_perks", "turnstile_login": True},
+                {"id": "xingchiapi", "name": "星驰API公益站", "base_url": "https://xingchiapi.com", "page_url": "https://xingchiapi.com/dashboard", "api_base_url": "https://api.xingchiapi.com/v1", "adapter": "sub2api_user_checkin", "turnstile_login": True},
+            ],
+            "sites": [
+                {
+                    "id": "apikey-casa", "name": "大肥鱼", "base_url": "https://apikey.casa",
+                    "page_url": "https://apikey.casa/redeem", "api_base_url": "https://apikey.casa/v1",
+                    "adapter": "sub2api_redeem", "adapter_label": "Sub2API · 兑换页签到",
+                    "enabled": True, "turnstile_login": False, "proxy_mode": "system",
+                    "has_credentials": True, "has_token": True, "token_masked": "SYNTHETIC",
+                    "has_refresh_token": True, "token_health": "ok", "token_expires_in_sec": 518400,
+                    "state": {"checked_in_now": True, "last_status": "ok", "balance": 1716.35, "today_reward": 20, "last_checked_at": NOW, "last_message": "签到成功 +$20 · 余额 $1716.35", "extra": {}},
+                },
+                {
+                    "id": "jarvisai", "name": "贾维斯公益站", "base_url": "https://jarvisai.to",
+                    "page_url": "https://jarvisai.to/custom/perks", "api_base_url": "https://jarvisai.to/v1",
+                    "adapter": "sub2api_perks", "adapter_label": "Sub2API · 福利补给页",
+                    "enabled": True, "turnstile_login": True, "proxy_mode": "system",
+                    "has_credentials": True, "has_token": True, "token_masked": "SYNTHETIC",
+                    "has_refresh_token": True, "token_health": "ok", "token_expires_in_sec": 432000,
+                    "state": {"checked_in_now": True, "last_status": "ok", "balance": 420.0, "today_reward": 340, "streak": 3, "last_checked_at": NOW, "last_message": "签到成功 +$340（连签第 3 天）", "extra": {"boxes_total": 2, "rebate_times": 2, "rebate_max": 10}},
+                },
+                {
+                    "id": "chatflowsai", "name": "ChatflowsAI", "base_url": "https://ai.chatflowsai.com",
+                    "page_url": "https://ai.chatflowsai.com/custom/daily-checkin", "api_base_url": "https://ai.chatflowsai.com/v1",
+                    "adapter": "sub2api_custom_checkin", "adapter_label": "Sub2API · 周期签到页",
+                    "enabled": True, "turnstile_login": False, "proxy_mode": "system",
+                    "has_credentials": True, "has_token": True, "token_masked": "SYNTHETIC",
+                    "has_refresh_token": True, "token_health": "ok", "token_expires_in_sec": 259200,
+                    "state": {"checked_in_now": True, "last_status": "ok", "balance": 150.0, "today_reward": 50, "next_reset_iso": "2026-12-19T12:00:00+08:00", "last_checked_at": NOW, "last_message": "签到成功 +$50 · 等待下次 12:00", "extra": {}},
+                },
+                {
+                    "id": "omniai", "name": "OmniAi", "base_url": "https://sub.omniai.cc",
+                    "page_url": "https://sub.omniai.cc/custom/daily-checkin", "api_base_url": "https://sub.omniai.cc/v1",
+                    "adapter": "sub2api_custom_checkin", "adapter_label": "Sub2API · 周期签到页",
+                    "enabled": True, "turnstile_login": False, "proxy_mode": "system",
+                    "has_credentials": True, "has_token": True, "token_masked": "SYNTHETIC",
+                    "has_refresh_token": False, "token_health": "expiring", "token_expires_in_sec": 14400,
+                    "state": {"checked_in_now": False, "last_status": "pending", "balance": 120.0, "streak": 4, "month_count": 12, "last_checked_at": NOW, "last_message": "本轮可领 +$40", "extra": {}},
+                },
+                {
+                    "id": "xingchiapi", "name": "星驰API公益站", "base_url": "https://xingchiapi.com",
+                    "page_url": "https://xingchiapi.com/dashboard", "api_base_url": "https://api.xingchiapi.com/v1",
+                    "adapter": "sub2api_user_checkin", "adapter_label": "Sub2API · 仪表盘签到",
+                    "enabled": True, "turnstile_login": True, "proxy_mode": "system",
+                    "has_credentials": True, "has_token": True, "token_masked": "SYNTHETIC",
+                    "has_refresh_token": True, "token_health": "ok", "token_expires_in_sec": 604800,
+                    "state": {"checked_in_now": False, "last_status": "pending", "balance": 80.0, "month_count": 9, "last_checked_at": NOW, "last_message": "今日可领取 +$25", "extra": {}},
+                },
+                {
+                    "id": "apifuli", "name": "AI福利站", "base_url": "https://apifuli.com",
+                    "page_url": "https://apifuli.com/checkin", "api_base_url": "https://apifuli.com/v1",
+                    "adapter": "sub2api_redeem", "adapter_label": "Sub2API · 兑换页签到",
+                    "enabled": True, "turnstile_login": False, "proxy_mode": "system",
+                    "has_credentials": False, "has_token": False, "token_masked": "",
+                    "has_refresh_token": False, "token_health": "missing", "token_expires_in_sec": None,
+                    "state": {"checked_in_now": False, "last_status": "never", "balance": None, "last_message": "点击导入 Token 即可自动签到", "extra": {}},
+                },
+            ],
+            "history": [
+                {"ts": "2026-12-19 09:00:12", "site_id": "jarvisai", "site_name": "贾维斯公益站", "action": "checkin", "ok": True, "status": "ok", "reward": 340, "balance": 420.0, "message": "签到成功 +$340（连签第 3 天）", "trigger": "scheduler"},
+                {"ts": "2026-12-19 09:00:08", "site_id": "apikey-casa", "site_name": "大肥鱼", "action": "checkin", "ok": True, "status": "ok", "reward": 20, "balance": 1716.35, "message": "签到成功 +$20 · 余额 $1716.35", "trigger": "scheduler"},
+            ],
+        }
     if path not in ("/usage", "/usage/perf", "/usage/by-account", "/usage/analytics", "/usage/timeseries"):
         raise KeyError(path)
     rows = select_rows(query, ranged=True)

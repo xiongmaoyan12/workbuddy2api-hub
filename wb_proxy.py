@@ -88,6 +88,7 @@ import wb_settings
 import wb_modelhealth
 import wb_nettools
 import wb_egg_pools
+import wb_relay_checkin
 import wb_control_plane
 import wb_local
 import wb_webprompts
@@ -1233,8 +1234,9 @@ CORS_PATH_PREFIXES = ("/v1", "/chat", "/completions", "/models", "/responses")
 MANAGEMENT_PATH_PREFIXES = ("/v1/usage", "/usage", "/accounts", "/settings",
                             "/tasks", "/scheduler", "/panel", "/logs",
                             "/codearts", "/models/", "/egg/", "/admin/",
-                            "/proxy/", "/nettools/", "/qoder/", "/local/",
-                            "/agents", "/updates", "/pricing", "/console")
+                            "/relay-checkins", "/proxy/", "/nettools/",
+                            "/qoder/", "/local/", "/agents", "/updates",
+                            "/pricing", "/console")
 def cors_origin_allowed(path):
     """True when the OpenAI-style API path should advertise CORS."""
     path = (path or "").split("?")[0]
@@ -22574,6 +22576,8 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path.startswith("/egg/"):
             return True
+        if path.startswith("/relay-checkins"):
+            return True
         if path.startswith("/qoder/"):
             return True
         if path.startswith("/local/"):
@@ -22711,6 +22715,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_nettools_proxy()
         if path == "/egg/pools":
             return self._get_egg_pools()
+        if path == "/relay-checkins":
+            return self._get_relay_checkins()
         if path == "/qoder/status":
             return self._get_qoder_status()
         if path == "/local/usage":
@@ -23175,6 +23181,167 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, res.get("error") or "模型测活失败", "invalid_request_error")
         return self._json(200, res)
 
+    def _get_relay_checkins(self):
+        """``GET /relay-checkins``：返回脱敏后的外部中转站自动签到列表、摘要、历史与代理槽位。"""
+        data = wb_relay_checkin.load_public(ACCOUNTS_DIR)
+        try:
+            slots = wb_settings.proxy_slots(ACCOUNTS_DIR)
+            data["proxy_slots"] = [
+                {"id": s.get("id", ""), "name": s.get("name", "") or s.get("id", ""), "url_masked": wb_relay_checkin.mask_secret(s.get("url", ""))}
+                for s in (slots or []) if isinstance(s, dict) and s.get("id")
+            ]
+        except Exception:
+            data["proxy_slots"] = []
+        return self._json(200, data)
+
+    def _route_relay_checkins_post(self, path):
+        """外部中转站自动签到写/执行路由（严格面板鉴权、无 CORS、排空请求体防 Keep-Alive 污染）。"""
+        if not self._panel_ok():
+            self._handle_expect_continue()
+            self._discard_body()
+            return self._error(401, "panel password required", "invalid_request_error")
+        cl = int(self.headers.get("Content-Length") or 0) if self.headers else 0
+        te = (self.headers.get("Transfer-Encoding") or "").strip() if self.headers else ""
+        if cl == 0 and not te:
+            payload = {}
+        else:
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            if not isinstance(payload, dict):
+                return self._error(400, "expected a JSON object", "invalid_request_error")
+
+        if path == "/relay-checkins/detect":
+            res = wb_relay_checkin.detect_site(
+                payload.get("url") or "",
+                accounts_dir=ACCOUNTS_DIR,
+                proxy_mode=payload.get("proxy_mode") or "system",
+                proxy_slot=payload.get("proxy_slot") or "",
+                proxy_url=payload.get("proxy_url") or "",
+                insecure_tls=bool(payload.get("insecure_tls")),
+            )
+            return self._json(200 if res.get("ok") else 400, res)
+
+        if path == "/relay-checkins/save":
+            try:
+                res = wb_relay_checkin.save_site(ACCOUNTS_DIR, payload)
+                if SCHEDULER:
+                    try:
+                        SCHEDULER._reload_schedule()
+                    except Exception:
+                        pass
+                return self._json(200, res)
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
+
+        if path == "/relay-checkins/delete":
+            try:
+                res = wb_relay_checkin.delete_site(ACCOUNTS_DIR, payload.get("id") or "")
+                if SCHEDULER:
+                    try:
+                        SCHEDULER._reload_schedule()
+                    except Exception:
+                        pass
+                return self._json(200, res)
+            except KeyError as exc:
+                return self._error(404, str(exc), "invalid_request_error")
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
+
+        if path == "/relay-checkins/import-paste":
+            try:
+                res = wb_relay_checkin.import_from_paste(
+                    ACCOUNTS_DIR,
+                    payload.get("raw_text") or payload.get("text") or "",
+                    proxy_mode=payload.get("proxy_mode") or "system",
+                    proxy_slot=payload.get("proxy_slot") or "",
+                    proxy_url=payload.get("proxy_url") or "",
+                )
+                if SCHEDULER:
+                    try:
+                        SCHEDULER._reload_schedule()
+                    except Exception:
+                        pass
+                return self._json(200, res)
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
+
+        if path == "/relay-checkins/presets":
+            ids = payload.get("ids") if isinstance(payload.get("ids"), list) else None
+            res = wb_relay_checkin.apply_presets(ACCOUNTS_DIR, preset_ids=ids)
+            return self._json(200, res)
+
+        if path == "/relay-checkins/status":
+            sid = str(payload.get("id") or "").strip()
+            if sid:
+                r = wb_relay_checkin.run_site(ACCOUNTS_DIR, sid, do_checkin=False, trigger="manual")
+                pub = wb_relay_checkin.load_public(ACCOUNTS_DIR)
+                r["summary"] = pub["summary"]
+                r["sites"] = pub["sites"]
+                r["history"] = pub["history"]
+                return self._json(200, r)
+            res = wb_relay_checkin.run_all(
+                ACCOUNTS_DIR, do_checkin=False, trigger="manual", force=True,
+                logger=lambda m: log(m, tag="tasks"),
+            )
+            return self._json(200, res)
+
+        if path == "/relay-checkins/run":
+            sid = str(payload.get("id") or "").strip()
+            force = bool(payload.get("force", bool(sid)))
+            if sid:
+                r = wb_relay_checkin.run_site(ACCOUNTS_DIR, sid, do_checkin=True, trigger="manual", force=force)
+                log(f"[中转站签到] {r.get('site_name') or sid}: {r.get('message') or ''}", tag="tasks")
+                pub = wb_relay_checkin.load_public(ACCOUNTS_DIR)
+                r["summary"] = pub["summary"]
+                r["sites"] = pub["sites"]
+                r["history"] = pub["history"]
+                return self._json(200, r)
+            res = wb_relay_checkin.run_all(
+                ACCOUNTS_DIR, do_checkin=True, trigger="manual", force=force,
+                logger=lambda m: log(m, tag="tasks"),
+            )
+            return self._json(200, res)
+
+        if path == "/relay-checkins/to-provider":
+            sid = str(payload.get("id") or "").strip()
+            if not sid:
+                return self._error(400, "id required", "invalid_request_error")
+            try:
+                pool_item = wb_relay_checkin.build_egg_pool_payload(
+                    ACCOUNTS_DIR, sid,
+                    api_key=payload.get("api_key") or "",
+                    prefix=payload.get("prefix") or "",
+                )
+            except KeyError as exc:
+                return self._error(404, str(exc), "invalid_request_error")
+            cur = wb_egg_pools.load(ACCOUNTS_DIR).get("pools", [])
+            next_list = [p for p in cur if p.get("id") != pool_item["id"]]
+            next_list.append(pool_item)
+            cp = self._cp()
+            try:
+                tx = cp.revisions.execute_atomic_write(
+                    "egg_pools",
+                    read_current_fn=lambda: wb_egg_pools.load(ACCOUNTS_DIR),
+                    apply_fn=lambda: wb_egg_pools.save(ACCOUNTS_DIR, {"pools": next_list}),
+                    proposed_raw={"pools": next_list},
+                    allow_high_risk=True,
+                    reason=f"中转站一键接入外部渠道: {pool_item['name']}",
+                    source="relay_to_provider",
+                )
+            except wb_control_plane.ControlPlaneError as exc:
+                return self._cp_error(exc)
+            except Exception as exc:
+                return self._error(500, "接入外部渠道失败：%s" % exc_detail(exc))
+            return self._json(200, {
+                "ok": True,
+                "pool": wb_egg_pools.redact_pool(pool_item),
+                "config_revision": tx["revision"],
+                "pools": (tx.get("apply_result") or {}).get("pools") or [],
+            })
+
+        return self._error(404, "unknown relay-checkins endpoint", "invalid_request_error")
+
     def _route_admin_get(self, path, query):
         """控制面只读路由（严格要求面板会话认证，拒绝普通 API Key）。"""
         if not self._panel_ok():
@@ -23541,6 +23708,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(last_err_code)
                 self.send_header("Content-Type", last_err_ctype)
                 self.send_header("Content-Length", str(len(last_err_body)))
+                self.send_header("X-WB-Request-Id", rid)
+                if cors_origin_allowed(self.path):
+                    self.send_header("Access-Control-Allow-Origin", "*")
                 self.end_headers()
                 try:
                     self.wfile.write(last_err_body)
@@ -23567,12 +23737,15 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return self._error(502, "外部渠道 %s 不可用：%s" % (pid, last_exc_msg))
 
-            # 成功拿到上游 200：先读首块再向客户端提交响应头（确保流式写出后绝不重放）
+            # 成功拿到上游 200：先读首块再向客户端提交响应头（确保流式写出后绝不重放；
+            # 首块读取前发生零字节断流时允许平滑故障转移或返回明确 502 JSON，不再空口断开）
             ctype = "text/event-stream" if want_stream else "application/json"
             try:
                 ctype = resp.headers.get("Content-Type") or ctype
             except Exception:
                 pass
+            headers_committed = False
+            retry_next_key = False
             try:
                 if want_stream:
                     first_chunk = resp.read(4096)
@@ -23584,7 +23757,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_response(200)
                     self.send_header("Content-Type", ctype)
                     self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Connection", "close")
+                    self.send_header("X-WB-Request-Id", rid)
+                    if cors_origin_allowed(self.path):
+                        self.send_header("Access-Control-Allow-Origin", "*")
                     self.end_headers()
+                    headers_committed = True
                     if first_chunk:
                         self.wfile.write(first_chunk)
                         self.wfile.flush()
@@ -23612,26 +23790,45 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(out)))
+                self.send_header("X-WB-Request-Id", rid)
+                if cors_origin_allowed(self.path):
+                    self.send_header("Access-Control-Allow-Origin", "*")
                 self.end_headers()
+                headers_committed = True
                 try:
                     self.wfile.write(out)
                 except Exception:
                     pass
                 return
             except Exception as exc:
-                log("egg pool stream broken: %s [req=%s]" % (exc, rid))
-                cp.journeys.finish_journey(
-                    rid, status=502,
-                    latency_ms=int(round((time.monotonic() - t_req0) * 1000)),
-                    outcome="stream_broken", error_summary=str(exc),
-                )
-                return
+                last_exc_msg = exc_detail(exc)
+                wb_egg_pools.report_key_result(pid, key_id, False, status=0, error=last_exc_msg)
+                if not headers_committed and failover and (attempt + 1) < max_attempts:
+                    cp.journeys.add_event(
+                        rid, "upstream_attempt", provider_id=pid, key_id=key_id,
+                        status=0, outcome="retryable_failover",
+                        latency_ms=int(round((time.monotonic() - t_att0) * 1000)),
+                        error_summary=last_exc_msg,
+                    )
+                    retry_next_key = True
+                else:
+                    log("egg pool stream broken: %s [req=%s]" % (exc, rid))
+                    cp.journeys.finish_journey(
+                        rid, status=502,
+                        latency_ms=int(round((time.monotonic() - t_req0) * 1000)),
+                        outcome="stream_broken", error_summary=last_exc_msg,
+                    )
+                    if not headers_committed:
+                        return self._error(502, "外部渠道 %s 首块读取中断：%s" % (pid, last_exc_msg))
+                    return
             finally:
                 wb_egg_pools.release_key(pid, key_id)
                 try:
                     resp.close()
                 except Exception:
                     pass
+            if retry_next_key:
+                continue
 
         if last_err_body:
             self.send_response(last_err_code)
@@ -28197,6 +28394,19 @@ class Handler(BaseHTTPRequestHandler):
             return upstream_failure_response(self, model, exc, t_start,
                                              self._key_id())
         with upstream:
+            def reopen_responses_stream():
+                try:
+                    return open_upstream_with_fallback(
+                        chat_req, session_key=session_key, target_realm=req_realm,
+                        allow_realm_fallback=not explicit_realm,
+                        pin_account=account, defer_egress_success=True,
+                        **key_open_kwargs(getattr(self, "key_entry", None)))
+                except Exception:
+                    return open_upstream_with_fallback(
+                        chat_req, session_key=session_key, target_realm=req_realm,
+                        allow_realm_fallback=not explicit_realm,
+                        defer_egress_success=True,
+                        **key_open_kwargs(getattr(self, "key_entry", None)))
             if compaction:
                 return self._responses_compaction_response(
                     upstream, model, fp, account, t_start, want_stream,
@@ -28205,7 +28415,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._responses_stream_response(
                     upstream, model, custom_names, request_meta, fp, account, t_start, ns_map,
                     base_body=chat_req, session_key=session_key, realm=req_realm,
-                    effort=effort)
+                    effort=effort, reopen=reopen_responses_stream)
             return self._responses_nonstream_response(
                 upstream, model, custom_names, request_meta, fp, account, t_start, ns_map,
                 base_body=chat_req, session_key=session_key, realm=req_realm,
@@ -28309,14 +28519,17 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             self.close_connection = True
 
-    def _responses_stream_response(self, upstream, model, custom_names, request_meta, fp, account, t_start, namespace_map=None, base_body=None, session_key=None, realm=None, effort=None):
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Connection", "close")
-        if cors_origin_allowed(self.path):
-            self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
+    def _responses_stream_response(self, upstream, model, custom_names, request_meta, fp, account, t_start, namespace_map=None, base_body=None, session_key=None, realm=None, effort=None, reopen=None, headers_sent=False, retried=False):
+        if not headers_sent:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            if getattr(self, "_wb_request_id", None):
+                self.send_header("X-WB-Request-Id", self._wb_request_id)
+            if cors_origin_allowed(self.path):
+                self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
         holder = {"usage": None, "custom_names": custom_names,
                   "request_meta": request_meta,
                   "namespace_map": namespace_map,
@@ -28325,13 +28538,15 @@ class Handler(BaseHTTPRequestHandler):
                   "session_key": session_key,
                   "realm": realm}
         first_ms = None
+        rounds = 0
+        egress_on = wb_settings.egress_backoff_enabled(ACCOUNTS_DIR)
+        egress_key = getattr(upstream, "_wb_egress_key", None)
         heartbeat = SSEHeartbeat(
             lambda data: (self.wfile.write(data), self.wfile.flush()))
         try:
             with heartbeat:
                 # 一轮跑完如果模型要的是 web_search / web_fetch，就由反代
                 # 执行、把结果喂回去再跑一轮。客户端从头到尾只看到一则连续的回应。
-                rounds = 0
                 total_usage = None
                 while True:
                     holder.pop("internal_calls", None)
@@ -28362,21 +28577,55 @@ class Handler(BaseHTTPRequestHandler):
                     holder["usage"] = total_usage
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             wall = int((time.time() - t_start) * 1000)
+            _rid = getattr(self, "_wb_request_id", "")
+            _jctx = getattr(self, "_journey_ctx", None)
+            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+            self._cp().journeys.finish_journey(_rid, status=499, latency_ms=wall, ttft_ms=first_ms, outcome="client_aborted")
             record_upstream_usage(upstream, model, holder.get("usage"), stream=True, elapsed_ms=wall,
                          ttft_ms=first_ms,
                          gen_ms=(wall - first_ms) if first_ms is not None else None,
                          fp=fp, account=account.uid, realm=realm,
-                         outcome="client_aborted", key=self._key_id(), effort=effort)
+                         outcome="client_aborted", key=self._key_id(), effort=effort,
+                         request_id=_rid, route_summary=_rsum)
             return
         except Exception as exc:
+            if egress_on and egress_key:
+                wb_egress.note_transient(egress_key)
+            # 首字节发出前遇上游零字节断流（如 IncompleteRead(0 bytes read)），对客户端透明重连一次
+            if first_ms is None and rounds == 0 and reopen is not None:
+                try:
+                    upstream.close()
+                except Exception:
+                    pass
+                new_upstream = None
+                try:
+                    new_upstream, new_account, new_effort = reopen()
+                except Exception:
+                    new_upstream = None
+                if new_upstream is not None:
+                    try:
+                        return self._responses_stream_response(
+                            new_upstream, model, custom_names, request_meta, fp, new_account, t_start,
+                            namespace_map=namespace_map, base_body=base_body, session_key=session_key,
+                            realm=realm, effort=new_effort, reopen=None,
+                            headers_sent=True, retried=True)
+                    finally:
+                        try:
+                            new_upstream.close()
+                        except Exception:
+                            pass
             wall = int((time.time() - t_start) * 1000)
+            _rid = getattr(self, "_wb_request_id", "")
+            _jctx = getattr(self, "_journey_ctx", None)
+            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+            self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="upstream_aborted", error_summary=str(exc))
             record_error(model, 502, "stream aborted: %s" % exc,
                          elapsed_ms=wall, account=account.uid,
                          usage=holder.get("usage"), stream=True,
                          ttft_ms=first_ms,
                          gen_ms=(wall - first_ms) if first_ms is not None else None,
                          fp=fp, outcome="upstream_aborted", realm=realm,
-                         key=self._key_id())
+                         key=self._key_id(), request_id=_rid, route_summary=_rsum)
             try:
                 self.wfile.write(responses_stream_error_frame(
                     "upstream stream aborted: %s" % exc))
@@ -28391,13 +28640,20 @@ class Handler(BaseHTTPRequestHandler):
                 upstream.close()
             except Exception:
                 pass
+        if egress_on and egress_key and first_ms is not None and not retried:
+            wb_egress.note_success(egress_key)
         wall = int((time.time() - t_start) * 1000)
+        _rid = getattr(self, "_wb_request_id", "")
+        _jctx = getattr(self, "_journey_ctx", None)
+        _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+        _out = "failed" if holder.get("empty_reasoning") else "completed"
+        self._cp().journeys.finish_journey(_rid, status=(502 if _out == "failed" else 200), latency_ms=wall, ttft_ms=first_ms, outcome=_out)
         record_upstream_usage(upstream, model, holder.get("usage"), stream=True, elapsed_ms=wall,
                      ttft_ms=first_ms,
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
                      fp=fp, account=account.uid, realm=realm,
                      key=self._key_id(), effort=effort,
-                     outcome=("failed" if holder.get("empty_reasoning") else "completed"))
+                     outcome=_out, request_id=_rid, route_summary=_rsum)
         return
 
     def _responses_nonstream_response(self, upstream, model, custom_names, request_meta, fp, account, t_start, namespace_map=None, base_body=None, session_key=None, realm=None, effort=None, allow_web_tools=True):
@@ -28579,11 +28835,24 @@ class Handler(BaseHTTPRequestHandler):
                 message += " - add or enable one at the dashboard (/)"
             return self._anthropic_error(status, message)
         with upstream:
+            def reopen_messages_stream():
+                try:
+                    return open_upstream_with_fallback(
+                        chat_req, session_key=session_key, target_realm=req_realm,
+                        allow_realm_fallback=not explicit_realm,
+                        pin_account=account, defer_egress_success=True,
+                        **key_open_kwargs(getattr(self, "key_entry", None)))
+                except Exception:
+                    return open_upstream_with_fallback(
+                        chat_req, session_key=session_key, target_realm=req_realm,
+                        allow_realm_fallback=not explicit_realm,
+                        defer_egress_success=True,
+                        **key_open_kwargs(getattr(self, "key_entry", None)))
             if want_stream:
                 return self._messages_stream_response(
                     upstream, model, fp, account, t_start,
                     base_body=chat_req, session_key=session_key,
-                    realm=req_realm, effort=effort)
+                    realm=req_realm, effort=effort, reopen=reopen_messages_stream)
             return self._messages_nonstream_response(
                 upstream, model, fp, account, t_start,
                 base_body=chat_req, session_key=session_key,
@@ -28614,16 +28883,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def _messages_stream_response(self, upstream, model, fp, account, t_start,
                                   base_body=None, session_key=None, realm=None,
-                                  session_meta=None, effort=None):
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Connection", "close")
-        if cors_origin_allowed(self.path):
-            self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
+                                  session_meta=None, effort=None, reopen=None,
+                                  headers_sent=False, retried=False):
+        if not headers_sent:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            if getattr(self, "_wb_request_id", None):
+                self.send_header("X-WB-Request-Id", self._wb_request_id)
+            if cors_origin_allowed(self.path):
+                self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
         holder = {"usage": None}
         first_ms = None
+        egress_on = wb_settings.egress_backoff_enabled(ACCOUNTS_DIR)
+        egress_key = getattr(upstream, "_wb_egress_key", None)
         heartbeat = SSEHeartbeat(
             lambda data: (self.wfile.write(data), self.wfile.flush()))
         try:
@@ -28634,19 +28909,53 @@ class Handler(BaseHTTPRequestHandler):
                     heartbeat.write(frame)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             wall = int((time.time() - t_start) * 1000)
+            _rid = getattr(self, "_wb_request_id", "")
+            _jctx = getattr(self, "_journey_ctx", None)
+            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+            self._cp().journeys.finish_journey(_rid, status=499, latency_ms=wall, ttft_ms=first_ms, outcome="client_aborted")
             record_upstream_usage(upstream, model, holder.get("usage"), stream=True, elapsed_ms=wall,
                          ttft_ms=first_ms,
                          gen_ms=(wall - first_ms) if first_ms is not None else None,
                          fp=fp, account=account.uid, realm=realm,
-                         outcome="client_aborted", key=self._key_id(), effort=effort)
+                         outcome="client_aborted", key=self._key_id(), effort=effort,
+                         request_id=_rid, route_summary=_rsum)
             return
         except Exception as exc:
+            if egress_on and egress_key:
+                wb_egress.note_transient(egress_key)
+            if first_ms is None and reopen is not None:
+                try:
+                    upstream.close()
+                except Exception:
+                    pass
+                new_upstream = None
+                try:
+                    new_upstream, new_account, new_effort = reopen()
+                except Exception:
+                    new_upstream = None
+                if new_upstream is not None:
+                    try:
+                        return self._messages_stream_response(
+                            new_upstream, model, fp, new_account, t_start,
+                            base_body=base_body, session_key=session_key, realm=realm,
+                            session_meta=session_meta, effort=new_effort, reopen=None,
+                            headers_sent=True, retried=True)
+                    finally:
+                        try:
+                            new_upstream.close()
+                        except Exception:
+                            pass
             wall = int((time.time() - t_start) * 1000)
+            _rid = getattr(self, "_wb_request_id", "")
+            _jctx = getattr(self, "_journey_ctx", None)
+            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+            self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="upstream_aborted", error_summary=str(exc))
             record_error(model, 502, "messages stream aborted: %s" % exc,
                          elapsed_ms=wall, account=account.uid,
                          usage=holder.get("usage"), stream=True,
                          ttft_ms=first_ms, fp=fp, outcome="upstream_aborted",
-                         realm=realm, key=self._key_id())
+                         realm=realm, key=self._key_id(),
+                         request_id=_rid, route_summary=_rsum)
             try:
                 heartbeat.write(anthropic_sse_frame("error", {
                     "error": {"type": "api_error", "message": str(exc)}}))
@@ -28658,12 +28967,19 @@ class Handler(BaseHTTPRequestHandler):
                 upstream.close()
             except Exception:
                 pass
+        if egress_on and egress_key and first_ms is not None and not retried:
+            wb_egress.note_success(egress_key)
         wall = int((time.time() - t_start) * 1000)
+        _rid = getattr(self, "_wb_request_id", "")
+        _jctx = getattr(self, "_journey_ctx", None)
+        _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+        self._cp().journeys.finish_journey(_rid, status=200, latency_ms=wall, ttft_ms=first_ms, outcome="ok")
         record_upstream_usage(upstream, model, holder.get("usage"), stream=True, elapsed_ms=wall,
                      ttft_ms=first_ms,
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
                      fp=fp, account=account.uid, realm=realm,
-                     key=self._key_id(), effort=effort)
+                     key=self._key_id(), effort=effort,
+                     request_id=_rid, route_summary=_rsum)
         return
 
     def do_POST(self):
@@ -28741,6 +29057,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._route_egg_probe_models()
+        if path.startswith("/relay-checkins/"):
+            return self._route_relay_checkins_post(path)
         if path.startswith("/admin/"):
             return self._route_admin_post(path)
         if path == "/settings/save":
@@ -29175,12 +29493,19 @@ class Handler(BaseHTTPRequestHandler):
                                              self._key_id())
         with upstream:
             def reopen_stream():
-                # Same account, same egress: only the TCP connection is new.
-                return open_upstream(
-                    payload, session_key=session_key, target_realm=req_realm,
-                    prebuilt_body=forwarded, pin_account=account,
-                    defer_egress_success=True,
-                    **key_open_kwargs(getattr(self, "key_entry", None)))
+                # 优先同账号新 TCP 连接保前缀缓存；同账号失败时回退到其他健康账号。
+                try:
+                    return open_upstream(
+                        payload, session_key=session_key, target_realm=req_realm,
+                        prebuilt_body=forwarded, pin_account=account,
+                        defer_egress_success=True,
+                        **key_open_kwargs(getattr(self, "key_entry", None)))
+                except Exception:
+                    return open_upstream_with_fallback(
+                        payload, session_key=session_key, target_realm=req_realm,
+                        prebuilt_body=forwarded, allow_realm_fallback=not explicit_realm,
+                        defer_egress_success=True,
+                        **key_open_kwargs(getattr(self, "key_entry", None)))
             if want_stream:
                 return self._chat_stream_response(
                     upstream, model, fp, account, t_start, effort=effort,
@@ -29455,11 +29780,16 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 # Client hung up; still account for what upstream produced.
                 wall = int((time.time() - t_start) * 1000)
+                _rid = getattr(self, "_wb_request_id", "")
+                _jctx = getattr(self, "_journey_ctx", None)
+                _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+                self._cp().journeys.finish_journey(_rid, status=499, latency_ms=wall, ttft_ms=first_ms, outcome="client_aborted")
                 record_upstream_usage(upstream, model, last_usage, stream=True,
                              elapsed_ms=wall, ttft_ms=first_ms,
                              gen_ms=(wall - first_ms) if first_ms is not None else None,
                              fp=fp, account=account.uid, realm=realm,
-                             outcome="client_aborted", key=self._key_id(), effort=effort)
+                             outcome="client_aborted", key=self._key_id(), effort=effort,
+                             request_id=_rid, route_summary=_rsum)
                 return
             except Exception as exc:
                 # Upstream quit mid-stream (timeout, incomplete read, ...).
@@ -29494,12 +29824,16 @@ class Handler(BaseHTTPRequestHandler):
                             except Exception:
                                 pass
                 wall = int((time.time() - t_start) * 1000)
+                _rid = getattr(self, "_wb_request_id", "")
+                _jctx = getattr(self, "_journey_ctx", None)
+                _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+                self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="upstream_aborted", error_summary=str(exc))
                 record_error(model, 502, "stream aborted: %s" % exc,
                              elapsed_ms=wall, account=account.uid,
                              usage=last_usage, stream=True, ttft_ms=first_ms,
                              gen_ms=(wall - first_ms) if first_ms is not None else None,
                              fp=fp, outcome="upstream_aborted", realm=realm,
-                             key=self._key_id())
+                             key=self._key_id(), request_id=_rid, route_summary=_rsum)
                 try:
                     release(leak_filter.flush())
                     if out_buf:

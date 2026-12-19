@@ -80,6 +80,7 @@ wb_proxy.py
 wb_qoder.py
 wb_qoder_chat.py
 wb_quota_scan.py
+wb_relay_checkin.py
 wb_scheduler.py
 wb_settings.py
 wb_subbridge.py
