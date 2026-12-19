@@ -2269,7 +2269,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       <div style="min-width:0">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <b style="font-size:15.5px" id="rcDrawerTitle">添加外部中转站签到</b>
-          <span class="badge accent" id="rcDrawerBadge">Sub2API / New API</span>
+          <span class="badge accent" id="rcDrawerBadge">Sub2API / New API / Cookie</span>
         </div>
         <div class="muted" style="font-size:11.5px;margin-top:2px">凭据仅保存在本机受保护的 accounts/relay-checkins.json，前端脱敏回显、永不上传 GitHub</div>
       </div>
@@ -2289,20 +2289,21 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       <div id="rcTabPaste" style="display:flex;flex-direction:column;gap:12px">
         <div class="ps-sec">
           <div class="ps-sec-hd">
-            <h4>第 1 步：在已登录的中转站网页复制 Token（含 RefreshToken 自动续期）</h4>
+            <h4>第 1 步：获取站点凭据（Token 站用脚本 / HttpOnly Cookie 站直接复制 cURL）</h4>
             <button type="button" class="btn sm primary" id="btnCopyRelaySnippet">一键复制提取代码</button>
           </div>
-          <div class="muted" style="font-size:12px;line-height:1.55">
-            打开并登录任意 Sub2API / New API 中转站网页 → 按 <kbd>F12</kbd> 切到 <b>Console（控制台）</b> → 粘贴下面代码回车，即可自动把当前站点的网址与 <code>auth_token</code> / <code>refresh_token</code> 复制到剪贴板：
+          <div class="muted" style="font-size:12px;line-height:1.6">
+            <div>• <b>Token 站（Sub2API / New API）</b>：登录后按 <kbd>F12</kbd> → <b>Console（控制台）</b> → 粘贴下面代码回车自动复制。</div>
+            <div>• <b>Cookie 站（HttpOnly 会话控制台，如 <code>/api/me + /api/checkin</code>）</b>：登录后按 <kbd>F12</kbd> → <b>网络（Network）</b> → 刷新页面 → 右键任意 <code>me</code> / <code>self</code> 请求选 <b>「复制 → 以 cURL (bash / cmd) 格式复制」</b>，直接贴到下面即可！</div>
           </div>
           <div class="relay-code-box" id="rcSnippetBox"></div>
         </div>
 
         <div class="ps-sec">
           <div class="ps-sec-hd">
-            <h4>第 2 步：粘贴提取结果（也支持直接粘贴 curl 命令或 网址 + Token）</h4>
+            <h4>第 2 步：粘贴提取的 JSON 或 浏览器复制的 cURL 命令</h4>
           </div>
-          <textarea class="input mono" id="rcPasteInput" rows="5" placeholder='粘贴刚才复制的 JSON，例如：{"url":"https://your-relay.example.com/redeem","auth_token":"eyJ...","refresh_token":"..."}'></textarea>
+          <textarea class="input mono" id="rcPasteInput" rows="5" placeholder='支持粘贴：① 控制台脚本 JSON；② 浏览器 F12 网络页「复制为 cURL (bash/cmd)」；③ 网址 + Token / Cookie'></textarea>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <label style="font-size:12px;color:var(--dim)">代理出口</label>
             <select class="input" id="rcPasteProxy" style="width:auto;min-width:170px">
@@ -2322,7 +2323,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
             <span class="badge accent">最多 20 个 / 次</span>
           </div>
           <div class="muted" style="font-size:12px;line-height:1.55">
-            每行一个网址（支持纯 URL 或 Markdown 链接 <code>[站名](https://...)</code>）。网关会自动并发识别 Sub2API（兑换页 / 仪表盘 / 周期签到 / 福利补给页）与 New API / One API / Veloera，已存在的同域名站点会自动去重跳过。
+            每行一个网址（支持纯 URL 或 Markdown 链接 <code>[站名](https://...)</code>）。网关会自动并发识别 Sub2API（兑换页 / 仪表盘 / 周期签到 / 福利补给页）、New API / One API / Veloera 与 Session Cookie 面板，已存在的同域名站点会自动去重跳过。
           </div>
           <textarea class="input mono" id="rcBatchUrls" rows="7" placeholder="https://relay-a.example.com/redeem&#10;https://relay-b.example.com/custom/daily-checkin&#10;https://relay-c.example.com/dashboard"></textarea>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -2366,6 +2367,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
                 <option value="sub2api_custom_checkin">Sub2API · 周期签到页 (/api/checkin)</option>
                 <option value="sub2api_perks">Sub2API · 福利补给页 (/perks/api/checkin)</option>
                 <option value="newapi_checkin">New API / One API / Veloera (/api/user/checkin)</option>
+                <option value="session_api_checkin">Session Cookie 面板 (/api/me + /api/checkin)</option>
                 <option value="custom_http">自定义 HTTP 接口</option>
               </select>
             </label>
@@ -4573,7 +4575,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if(!sites.length){
       grid.innerHTML = '<div class="relay-empty" style="grid-column:1/-1">' +
         '<div style="font-weight:750;font-size:14px">还没有托管任何外部中转站</div>' +
-        '<div class="muted" style="font-size:12px;max-width:560px;line-height:1.6">支持任意 <b>Sub2API</b>（兑换页 / 仪表盘 / 周期日历 / 福利补给页）、<b>New API / One API / Veloera</b> 与自定义接口。粘贴你的中转站网址即可自动识别协议，配置 Token 后每天定时自动签到并统计全站余额。</div>' +
+        '<div class="muted" style="font-size:12px;max-width:560px;line-height:1.6">支持任意 <b>Sub2API</b>（兑换页 / 仪表盘 / 周期日历 / 福利补给页）、<b>New API / One API / Veloera</b>、<b>Session Cookie 面板</b> 与自定义接口。粘贴网址自动识别协议，支持脚本提取 Token 或 F12 网络页「复制为 cURL」导入 Cookie。</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px">' +
           '<button type="button" class="btn primary sm" data-rempty="paste">⚡ 浏览器脚本极速导入</button>' +
           '<button type="button" class="btn sm" data-rempty="batch">📋 批量粘贴多个网址</button>' +
@@ -4589,13 +4591,27 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const lastSt = st.last_status || 'never';
       const cardCls = 'relay-card' + (s.enabled === false ? ' off' : '') + (checkedNow ? ' done' : ((lastSt === 'auth_expired' || lastSt === 'blocked_captcha' || lastSt === 'error') ? ' err' : ''));
 
+      const cur = st.currency || '$';
+      const fmtRelayAmt = v => {
+        const num = Number(v);
+        if(!isFinite(num)) return '—';
+        const txt = num.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        return cur === '$' ? ('$' + txt) : (txt + ' ' + cur);
+      };
+      const fmtRelayRew = v => {
+        const num = Number(v);
+        if(!isFinite(num)) return '';
+        const txt = num.toFixed(2).replace(/\.00$/, '');
+        return cur === '$' ? ('+$' + txt) : ('+' + txt + ' ' + cur);
+      };
+
       let statusBadge = '<span class="badge">待签到</span>';
       if(!s.has_credentials){
         statusBadge = '<span class="badge warn">待导入凭据</span>';
       } else if(checkedNow){
-        statusBadge = '<span class="badge ok">✓ 本轮已签' + (st.today_reward != null ? (' +$' + Number(st.today_reward).toFixed(2).replace(/\.00$/, '')) : '') + '</span>';
+        statusBadge = '<span class="badge ok">✓ 本轮已签' + (st.today_reward != null ? (' ' + fmtRelayRew(st.today_reward)) : '') + '</span>';
       } else if(lastSt === 'auth_expired'){
-        statusBadge = '<span class="badge bad">Token 失效</span>';
+        statusBadge = '<span class="badge bad">' + (s.auth_mode === 'cookie' ? 'Cookie 失效' : 'Token 失效') + '</span>';
       } else if(lastSt === 'blocked_captcha'){
         statusBadge = '<span class="badge warn">需人工过验证</span>';
       } else if(lastSt === 'error'){
@@ -4605,6 +4621,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       let tokBadge = '';
       if(s.has_refresh_token){
         tokBadge = '<span class="badge ok" title="已配置 RefreshToken，到期自动静默续期">自动续期</span>';
+      } else if(s.has_cookie && !s.has_token){
+        tokBadge = '<span class="badge" title="使用浏览器会话 Cookie 认证">Cookie会话</span>';
       } else if(s.token_health === 'expired'){
         tokBadge = '<span class="badge bad">Token 已过期</span>';
       } else if(s.token_health === 'expiring'){
@@ -4613,11 +4631,10 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         tokBadge = '<span class="badge">' + esc(fmtTokenTtl(s.token_expires_in_sec)) + '</span>';
       }
 
-      const balStr = (st.balance != null)
-        ? ('$' + Number(st.balance).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}))
-        : '—';
+      const balStr = (st.balance != null) ? fmtRelayAmt(st.balance) : '—';
       const metaChips = [];
       if(st.streak != null) metaChips.push('连签 ' + st.streak + ' 天');
+      if(ex.trust_score != null) metaChips.push('信任分 ' + ex.trust_score);
       if(st.month_count != null) metaChips.push('本月 ' + st.month_count + ' 次');
       if(st.next_reset_iso){
         try {
@@ -4663,7 +4680,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--line)">' +
           (s.has_credentials
             ? '<button type="button" class="btn sm ' + (checkedNow ? '' : 'primary') + '" data-rrun="' + esc(s.id) + '">' + (checkedNow ? '再签一次' : '立即签到') + '</button>'
-            : '<button type="button" class="btn sm primary" data-rquick="' + esc(s.id) + '">导入 Token</button>') +
+            : '<button type="button" class="btn sm primary" data-rquick="' + esc(s.id) + '">' + ((s.auth_mode === 'cookie' || s.adapter === 'session_api_checkin') ? '导入 cURL' : '导入 Token') + '</button>') +
           '<button type="button" class="btn sm" data-rstat="' + esc(s.id) + '">查余额</button>' +
           '<button type="button" class="btn sm" data-rprov="' + esc(s.id) + '" title="把该中转站一键接入网关的聚合渠道用于调用模型">接入渠道</button>' +
           '<button type="button" class="btn sm" data-redit="' + esc(s.id) + '">编辑</button>' +
@@ -4673,7 +4690,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     }).join('');
   }
 
-  const RELAY_SNIPPET = "(() => { const d = JSON.stringify({url: location.href, auth_token: localStorage.getItem('auth_token') || localStorage.getItem('token') || '', refresh_token: localStorage.getItem('refresh_token') || ''}); try { copy(d); console.log('✅ 已复制到剪贴板，请切回网关粘贴'); } catch (e) { navigator.clipboard.writeText(d).then(() => console.log('✅ 已复制到剪贴板')).catch(() => prompt('请全选复制下方内容:', d)); } })();";
+  const RELAY_SNIPPET = "(() => { const tok = localStorage.getItem('auth_token') || localStorage.getItem('token') || ''; const rt = localStorage.getItem('refresh_token') || ''; const ck = document.cookie || ''; if (!tok && !rt && !ck) { console.warn('⚠️ 未在 localStorage 找到 Token（该站使用 HttpOnly Cookie 会话）：请切到 F12「网络 (Network)」标签 → 刷新 → 右键任意 /api/me 请求「复制为 cURL (bash)」粘贴到网关！'); return; } const d = JSON.stringify({url: location.href, auth_token: tok, refresh_token: rt, cookie: ck}); try { copy(d); console.log('✅ 已复制到剪贴板，请切回网关粘贴'); } catch (e) { navigator.clipboard.writeText(d).then(() => console.log('✅ 已复制到剪贴板')).catch(() => prompt('请全选复制下方内容:', d)); } })();";
 
   function setRelayDrawerTab(mode){
     STATE.relayMode = (mode === 'form' || mode === 'batch') ? mode : 'paste';
@@ -4691,7 +4708,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   function syncRelayFormVisibility(){
     const adp = $('rcAdapter') ? $('rcAdapter').value : 'auto';
     if($('rcCustomWrap')) $('rcCustomWrap').hidden = adp !== 'custom_http';
-    if($('rcNewApiRow')) $('rcNewApiRow').hidden = !(adp === 'newapi_checkin' || adp === 'custom_http');
+    if($('rcNewApiRow')) $('rcNewApiRow').hidden = !(adp === 'newapi_checkin' || adp === 'session_api_checkin' || adp === 'custom_http');
+    if($('rcPwdRow')) $('rcPwdRow').hidden = (adp === 'session_api_checkin' || adp === 'newapi_checkin' || adp === 'custom_http');
     const pm = $('rcProxyMode') ? $('rcProxyMode').value : 'system';
     if($('rcProxySlotWrap')) $('rcProxySlotWrap').hidden = pm !== 'slot';
     if($('rcProxyUrlWrap')) $('rcProxyUrlWrap').hidden = pm !== 'custom';
@@ -4719,6 +4737,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     const tpls = (STATE.relayData && STATE.relayData.templates) || [
       {id:'tpl-sub2api-auto', label:'Sub2API（自动识别）', adapter:'auto'},
       {id:'tpl-newapi', label:'New API / One API / Veloera', adapter:'newapi_checkin'},
+      {id:'tpl-session-api', label:'Session Cookie 面板 (/api/me + /api/checkin)', adapter:'session_api_checkin'},
       {id:'tpl-custom', label:'自定义 HTTP 接口', adapter:'custom_http'},
     ];
     if($('rcPresetChips')){

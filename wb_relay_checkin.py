@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""外部中转站自动签到子系统（Sub2API / New API / One API / Veloera / 自定义 HTTP）。
+"""外部中转站自动签到子系统（Sub2API / New API / One API / Veloera / Session Cookie / 自定义 HTTP）。
 
 数据存放在受保护目录 ``accounts/relay-checkins.json``（原子写入、绝不随仓库提交、
 前端响应全程脱敏，不下发任何明文 Token / RefreshToken / Cookie / 密码）。
@@ -12,7 +12,9 @@
 4. ``sub2api_perks``          : GET ``/perks/api/status`` + POST ``/perks/api/checkin``（Sub2API 福利补给页，
                                 同步读取连签天数、上限提示、今日消费/返还与补给箱状态）
 5. ``newapi_checkin``         : GET ``/api/user/self`` + POST ``/api/user/checkin`` / ``/api/user/check_in``
-6. ``custom_http``            : 自定义 URL / Method / Headers / Cookie / 成功关键字兜底
+6. ``session_api_checkin``    : GET ``/api/me`` + POST ``/api/checkin``（HttpOnly Cookie 会话类控制台，
+                                支持浏览器 Network 复制为 cURL 一键导入，自动读取额度、连签与等级状态）
+7. ``custom_http``            : 自定义 URL / Method / Headers / Cookie / 成功关键字兜底
 
 长效保活机制：
 - 纯标准库解码 JWT ``exp``，展示剩余有效时长；
@@ -53,6 +55,7 @@ ADAPTERS = (
     "sub2api_custom_checkin",
     "sub2api_perks",
     "newapi_checkin",
+    "session_api_checkin",
     "custom_http",
 )
 
@@ -63,6 +66,7 @@ ADAPTER_LABELS = {
     "sub2api_custom_checkin": "Sub2API · 周期签到页",
     "sub2api_perks": "Sub2API · 福利补给页",
     "newapi_checkin": "New API / One API",
+    "session_api_checkin": "Session Cookie 面板",
     "custom_http": "自定义 HTTP",
 }
 
@@ -82,6 +86,12 @@ PROTOCOL_TEMPLATES = [
         "label": "New API / One API / Veloera",
         "adapter": "newapi_checkin",
         "hint": "支持 Access Token + User ID 或 Cookie，自动适配 /api/user/checkin 与 /api/user/check_in",
+    },
+    {
+        "id": "tpl-session-api",
+        "label": "Session Cookie 面板 (/api/me + /api/checkin)",
+        "adapter": "session_api_checkin",
+        "hint": "适用于使用 HttpOnly Cookie 会话的开发者控制台；在 F12 网络页右键「复制为 cURL」一键导入",
     },
     {
         "id": "tpl-custom",
@@ -518,12 +528,13 @@ def summarize_doc(doc, now=None):
     today_reward = 0.0
     for s in sites:
         st = s.get("state") or {}
+        cur = str(st.get("currency") or "$")
         bal = _to_float(st.get("balance"))
-        if bal is not None:
+        if bal is not None and cur == "$":
             total_balance += bal
             has_any_balance = True
         rew = _to_float(st.get("today_reward"))
-        if rew is not None and st.get("last_date_bj") == today:
+        if rew is not None and cur == "$" and st.get("last_date_bj") == today:
             today_reward += rew
     return {
         "total": len(sites),
@@ -756,6 +767,7 @@ def batch_add_urls(accounts_dir, raw_urls, proxy_mode="system", proxy_slot="", p
                 "api_base_url": det["api_base_url"],
                 "adapter": det["adapter"],
                 "turnstile_login": bool(det.get("turnstile_login")),
+                "auth_mode": det.get("auth_mode") or "token",
                 "proxy_mode": proxy_mode or "system",
                 "proxy_slot": proxy_slot or "",
                 "proxy_url": proxy_url or "",
@@ -1047,12 +1059,78 @@ def detect_site(raw_url, accounts_dir=None, proxy_mode="system", proxy_slot="", 
             "hint": "检测到 New API / One API / Veloera 站点 (/api/user/checkin)",
         }
 
-    if pub["status"] == 0 and nap["status"] == 0:
+    # 3. 探测 Session Cookie 类控制台（/api/me + /api/checkin，如开发者控制台/公益中转）
+    me_probe = _http_request(
+        origin + "/api/me",
+        proxy_url=eff_proxy, insecure_tls=insecure_tls, timeout=DETECT_TIMEOUT,
+    )
+    if me_probe.get("cf_blocked"):
+        return {
+            "ok": False,
+            "cf_blocked": True,
+            "origin": origin,
+            "error": "目标站点触发了 Cloudflare / 人机验证，网关不会绕过验证，请人工在浏览器操作",
+        }
+    me_j = me_probe.get("json") if isinstance(me_probe.get("json"), dict) else None
+    is_session_api = bool(me_j and ("user" in me_j or "checkin" in me_j))
+    cfg_j = None
+    if is_session_api or me_probe["status"] == 401:
+        cfg_probe = _http_request(
+            origin + "/api/config",
+            proxy_url=eff_proxy, insecure_tls=insecure_tls, timeout=6,
+        )
+        if isinstance(cfg_probe.get("json"), dict):
+            cfg_j = cfg_probe["json"]
+            if not is_session_api and ("levels" in cfg_j or "models" in cfg_j or "captcha" in cfg_j):
+                is_session_api = True
+    if is_session_api:
+        site_name = ""
+        if isinstance(cfg_j, dict):
+            site_name = str(cfg_j.get("siteName") or cfg_j.get("site_name") or cfg_j.get("name") or "").strip()
+        if not site_name:
+            pg = _http_request(origin + "/", proxy_url=eff_proxy, insecure_tls=insecure_tls, timeout=6, max_bytes=32768)
+            m_t = re.search(r"<title[^>]*>(.*?)</title>", pg.get("text") or "", re.S | re.I)
+            if m_t:
+                raw_t = re.sub(r"\s+", " ", m_t.group(1)).strip()
+                # 常见标题："站点名 — 副标题" / "控制台 · 站点名"
+                if " — " in raw_t:
+                    site_name = raw_t.split(" — ", 1)[0].strip()
+                elif " - " in raw_t:
+                    site_name = raw_t.split(" - ", 1)[0].strip()
+                elif " · " in raw_t:
+                    site_name = raw_t.split(" · ")[-1].strip()
+                else:
+                    site_name = raw_t
+        if not site_name:
+            site_name = slug_from_origin(origin)
+        cap = (cfg_j.get("captcha") if isinstance(cfg_j, dict) and isinstance(cfg_j.get("captcha"), dict) else {})
+        turnstile = bool(
+            cap.get("required")
+            or cap.get("enabled")
+            or (isinstance(cfg_j, dict) and cfg_j.get("turnstileEnabled"))
+        )
+        return {
+            "ok": True,
+            "panel_type": "session_api",
+            "id": slug_from_origin(origin),
+            "name": site_name[:64],
+            "base_url": origin,
+            "page_url": page_url,
+            "api_base_url": origin + "/v1",
+            "adapter": "session_api_checkin",
+            "adapter_label": ADAPTER_LABELS["session_api_checkin"],
+            "version": "",
+            "turnstile_login": turnstile,
+            "auth_mode": "cookie",
+            "hint": "检测到 Session Cookie 控制台 (/api/me + /api/checkin)；请在 F12 网络页右键「复制为 cURL」一键导入",
+        }
+
+    if pub["status"] == 0 and nap["status"] == 0 and me_probe["status"] == 0:
         return {
             "ok": False,
             "origin": origin,
             "error": "无法连接站点（%s）；如果站点在海外或套了 Cloudflare，请切换「跟随系统代理」或绑定代理槽位"
-                     % (pub.get("error") or nap.get("error") or "网络不可达"),
+                     % (pub.get("error") or nap.get("error") or me_probe.get("error") or "网络不可达"),
         }
 
     return {
@@ -1067,17 +1145,30 @@ def detect_site(raw_url, accounts_dir=None, proxy_mode="system", proxy_slot="", 
         "adapter_label": ADAPTER_LABELS["custom_http"],
         "version": "",
         "turnstile_login": False,
-        "hint": "未识别到 Sub2API 或 New API 标准接口，已设为自定义 HTTP 模式",
+        "hint": "未识别到 Sub2API / New API / Session Cookie 标准接口，已设为自定义 HTTP 模式",
     }
 
 
+def _normalize_curl_text(text):
+    """兼容 Chrome/Edge 复制的 cURL (bash) 与 Windows cURL (cmd) 的 caret(^) 转义。"""
+    s = str(text or "")
+    # 去掉 bash 与 cmd 的续行符
+    s = re.sub(r"\\\r?\n", " ", s)
+    s = re.sub(r"\^\r?\n", " ", s)
+    # 若存在典型的 Windows cmd curl 转义（如 ^"https://...^"），还原 ^X 转义
+    if '^"' in s or "curl ^" in s.lower():
+        s = re.sub(r"\^(.)", r"\1", s)
+    return s
+
+
 def parse_paste_import(raw_text):
-    """解析用户粘贴的浏览器提取 JSON / curl / URL+Token 文本。"""
+    """解析用户粘贴的浏览器提取 JSON / cURL (bash & cmd) / URL+Token / Cookie 文本。"""
     text = str(raw_text or "").strip()
     if not text:
-        raise ValueError("请粘贴从浏览器提取的 JSON、curl 命令或网址 + Token")
+        raise ValueError("请粘贴从浏览器提取的 JSON、cURL 命令或网址 + Token/Cookie")
     result = {
         "url": "",
+        "page_url": "",
         "auth_token": "",
         "refresh_token": "",
         "cookie": "",
@@ -1099,34 +1190,60 @@ def parse_paste_import(raw_text):
                 result["cookie"] = str(obj.get("cookie") or "").strip()
                 result["user_id"] = str(obj.get("user_id") or obj.get("new_api_user") or "").strip()
                 result["name"] = str(obj.get("name") or obj.get("site_name") or "").strip()
-                if result["url"] or result["auth_token"] or result["cookie"]:
+                if result["auth_token"] or result["refresh_token"] or result["cookie"]:
                     return result
+                if result["url"]:
+                    raise ValueError(
+                        "未从浏览器 localStorage 提取到 Token（该站点使用 HttpOnly Cookie 会话）。"
+                        "请按 F12 切到「网络 (Network)」标签 → 刷新页面 → 右键任意 /api/me 或 /api/user 请求 → "
+                        "「复制 → 以 cURL (bash) 格式复制」，直接粘贴到此处即可一键导入！"
+                    )
+        except ValueError:
+            raise
         except Exception:
             pass
 
-    # 2. curl / 自由文本提取 URL、Bearer Token、Cookie、New-Api-User
-    m_url = re.search(r"https?://[^\s'\"<>]+", text)
+    # 2. cURL (bash / Windows cmd) 与自由文本提取 URL、Bearer Token、Cookie、New-Api-User
+    norm = _normalize_curl_text(text)
+    m_url = re.search(r"https?://[^\s'\"<>\\]+", norm)
     if m_url:
-        result["url"] = m_url.group(0).rstrip("',;\"")
-    m_jwt = re.search(r"\b(eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{6,})\b", text)
+        result["url"] = m_url.group(0).rstrip("',;\"\\")
+    m_jwt = re.search(r"\b(eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{6,})\b", norm)
     if m_jwt:
         result["auth_token"] = m_jwt.group(1)
     else:
-        m_bearer = re.search(r"(?i)Authorization\s*:\s*Bearer\s+([A-Za-z0-9._\-~+/=]{12,})", text)
+        m_bearer = re.search(r"(?i)Authorization\s*:\s*Bearer\s+([A-Za-z0-9._\-~+/=]{12,})", norm)
         if m_bearer:
             result["auth_token"] = m_bearer.group(1).strip()
-    m_ref = re.search(r"(?i)refresh_token[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9._\-~+/=]{12,})", text)
+    m_ref = re.search(r"(?i)refresh_token[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9._\-~+/=]{12,})", norm)
     if m_ref:
         result["refresh_token"] = m_ref.group(1).strip()
-    m_ck = re.search(r"(?i)(?:-H\s+['\"]Cookie:\s*|Cookie:\s*)([^\r\n'\"]+)", text)
-    if m_ck:
-        result["cookie"] = m_ck.group(1).strip()
-    m_uid = re.search(r"(?i)New-Api-User\s*:\s*([0-9]+)", text)
+
+    # 提取 Cookie：兼容 Chrome/Edge 的 -b '...' / --cookie '...'、-H 'cookie: ...' 及原始 Cookie: 头
+    ck_patterns = (
+        r"(?:^|\s)(?:-b|--cookie)\s+'([^']+)'",
+        r'(?:^|\s)(?:-b|--cookie)\s+"([^"]+)"',
+        r"(?i)(?:-H|--header)\s+'cookie\s*:\s*([^']+)'",
+        r'(?i)(?:-H|--header)\s+"cookie\s*:\s*([^"]+)"',
+        r"(?i)(?:^|\n)\s*cookie\s*:\s*([^\r\n'\"]+)",
+    )
+    for pat in ck_patterns:
+        m_ck = re.search(pat, norm)
+        if m_ck and m_ck.group(1).strip():
+            result["cookie"] = m_ck.group(1).strip()
+            break
+
+    m_uid = re.search(r"(?i)New-Api-User\s*:\s*([0-9]+)", norm)
     if m_uid:
         result["user_id"] = m_uid.group(1).strip()
+    m_ref_hdr = re.search(r"(?i)(?:-H|--header)\s+['\"]referer\s*:\s*(https?://[^'\"\s]+)['\"]", norm)
+    if m_ref_hdr:
+        result["page_url"] = m_ref_hdr.group(1).strip()
 
     if not result["url"] and not result["auth_token"] and not result["cookie"]:
-        raise ValueError("未能从文本中识别出网址或 Token，请使用上方「一键复制浏览器提取代码」获取标准 JSON")
+        raise ValueError("未能从文本中识别出网址、Token 或 Cookie；Token 站请用提取代码，Cookie 站请在 F12 网络页「复制为 cURL」后粘贴")
+    if result["url"] and not result["auth_token"] and not result["refresh_token"] and not result["cookie"]:
+        raise ValueError("已识别到网址，但未包含 Token 或 Cookie；请确保在「网络 (Network)」页右键已登录的 API 请求选择「以 cURL (bash) 格式复制」")
     return result
 
 
@@ -1156,12 +1273,27 @@ def import_from_paste(accounts_dir, raw_text, proxy_mode="system", proxy_slot=""
                 upd["auth_mode"] = "cookie"
         if parsed["user_id"]:
             upd["user_id"] = parsed["user_id"]
+        if matched.get("adapter") in ("auto", "custom_http"):
+            det_u = detect_site(
+                parsed.get("page_url") or parsed["url"], accounts_dir=accounts_dir,
+                proxy_mode=matched.get("proxy_mode") or proxy_mode,
+                proxy_slot=matched.get("proxy_slot") or proxy_slot,
+                proxy_url=matched.get("proxy_url") or proxy_url,
+            )
+            if det_u.get("ok") and det_u.get("adapter") and det_u["adapter"] != "custom_http":
+                upd["adapter"] = det_u["adapter"]
+                if det_u.get("turnstile_login"):
+                    upd["turnstile_login"] = True
         res = save_site(accounts_dir, upd)
         res["matched_existing"] = True
         return res
 
+    # 若粘贴的是 /api/... 的 cURL，优先用 Referer 作为页面跳转地址（否则回退站点根路径）
+    friendly_page = parsed.get("page_url") or (
+        origin if "/api/" in urllib.parse.urlparse(parsed["url"]).path.lower() else parsed["url"]
+    )
     det = detect_site(
-        parsed["url"], accounts_dir=accounts_dir,
+        friendly_page or parsed["url"], accounts_dir=accounts_dir,
         proxy_mode=proxy_mode, proxy_slot=proxy_slot, proxy_url=proxy_url,
     )
     if not det.get("ok"):
@@ -1170,9 +1302,9 @@ def import_from_paste(accounts_dir, raw_text, proxy_mode="system", proxy_slot=""
             "id": slug_from_origin(origin),
             "name": parsed["name"] or slug_from_origin(origin),
             "base_url": origin,
-            "page_url": parsed["url"],
+            "page_url": friendly_page or origin,
             "api_base_url": origin + "/v1",
-            "adapter": "sub2api_redeem" if parsed["auth_token"] else "newapi_checkin",
+            "adapter": "sub2api_redeem" if parsed["auth_token"] else "session_api_checkin",
             "proxy_mode": proxy_mode or "system",
             "proxy_slot": proxy_slot or "",
             "proxy_url": proxy_url or "",
@@ -1182,7 +1314,7 @@ def import_from_paste(accounts_dir, raw_text, proxy_mode="system", proxy_slot=""
             "id": det["id"],
             "name": parsed["name"] or det["name"],
             "base_url": det["base_url"],
-            "page_url": parsed["url"] or det["page_url"],
+            "page_url": friendly_page or det["page_url"],
             "api_base_url": det["api_base_url"],
             "adapter": det["adapter"],
             "turnstile_login": bool(det.get("turnstile_login")),
@@ -1838,6 +1970,147 @@ def _exec_newapi(accounts_dir, site, do_checkin, proxy_url):
     }
 
 
+def _exec_session_api_checkin(accounts_dir, site, do_checkin, proxy_url):
+    """Session Cookie 类控制台（/api/me + /api/checkin）：支持 HttpOnly Cookie 会话签到与额度读取。"""
+    base = site["base_url"]
+    insecure = bool(site.get("insecure_tls"))
+    headers = {
+        "Origin": base,
+        "Referer": site.get("page_url") or (base + "/console"),
+    }
+    if site.get("cookie"):
+        headers["Cookie"] = site["cookie"]
+    if site.get("auth_token"):
+        headers["Authorization"] = "Bearer " + site["auth_token"]
+    if not site.get("cookie") and not site.get("auth_token"):
+        return {"ok": False, "status": "auth_expired", "message": "请通过 F12 网络页「复制为 cURL」导入会话 Cookie"}
+
+    me_res = _http_request(base + "/api/me", headers=headers, proxy_url=proxy_url, insecure_tls=insecure)
+    if me_res.get("cf_blocked"):
+        return {"ok": False, "status": "blocked_captcha", "message": "触发 Cloudflare / 人机验证，请人工网页操作"}
+    if me_res["status"] == 401:
+        return {"ok": False, "status": "auth_expired", "message": "会话 Cookie 已失效，请在浏览器 F12 网络页重新复制 cURL 导入"}
+    mj = me_res.get("json") if isinstance(me_res.get("json"), dict) else {}
+    user = mj.get("user") if isinstance(mj.get("user"), dict) else None
+    if not me_res.get("ok") or not user:
+        if me_res.get("ok") and "user" in mj and mj.get("user") is None:
+            return {"ok": False, "status": "auth_expired", "message": "会话 Cookie 未登录或已过期，请在浏览器重新登录并复制 cURL 导入"}
+        return {"ok": False, "status": "error", "message": _extract_msg(me_res, "查询账号状态失败")}
+
+    ci = mj.get("checkin") if isinstance(mj.get("checkin"), dict) else {}
+    benefits = mj.get("benefits") if isinstance(mj.get("benefits"), dict) else {}
+    bal = _to_float(user.get("quotaAvailable"))
+    if bal is None:
+        bal = _to_float(user.get("quota"))
+    if bal is None:
+        bal = _to_float(user.get("balance"))
+    uname = str(user.get("username") or user.get("name") or user.get("email") or "").strip()
+    lvl = _to_int(user.get("level"))
+    trust = _to_float(user.get("trustScore"))
+    conc = _to_int(benefits.get("effectiveConcurrency") if benefits.get("effectiveConcurrency") is not None else benefits.get("concurrency"))
+    checked = bool(ci.get("checkedInToday") or ci.get("checked_in_today") or ci.get("checked_in"))
+    rew = _to_float(ci.get("reward"))
+    streak = _to_int(ci.get("streak"))
+    lbl = ("@" + _mask_email_or_name(uname)) if uname else ""
+    if lvl is not None:
+        lbl = (lbl + f" · L{lvl}") if lbl else f"L{lvl}"
+
+    out = {
+        "balance": bal,
+        "currency": "额度",
+        "checked_in_today": checked,
+        "today_reward": rew if checked else None,
+        "streak": streak,
+        "account_label": lbl,
+        "extra": {
+            "level": lvl,
+            "trust_score": trust,
+            "concurrency": conc,
+            "trust_reward": _to_float(ci.get("trustReward")),
+        },
+    }
+
+    if str(user.get("status") or "ACTIVE").upper() not in ("ACTIVE", "NORMAL", "OK", "1", ""):
+        return {"ok": False, "status": "error", "message": f"站方账号状态异常: {user.get('status')}", "state": out}
+
+    if not do_checkin:
+        bal_txt = f"剩余额度 {bal:,.2f}" if bal is not None else "状态已刷新"
+        ci_txt = (f"今日已签到 (连签 {streak or 0} 天)" if checked else (f"今日可签 +{rew:g} 额度" if rew else "今日可签到"))
+        return {
+            "ok": True,
+            "status": "already" if checked else "pending",
+            "message": f"{ci_txt} · {bal_txt}",
+            "state": out,
+        }
+
+    if checked:
+        return {
+            "ok": True,
+            "status": "already",
+            "reward": rew,
+            "message": f"今日已签到（连签 {streak or 0} 天）" + (f" · 额度 {bal:,.2f}" if bal is not None else ""),
+            "state": out,
+        }
+
+    post_res = _http_request(
+        base + "/api/checkin", method="POST", headers=headers, json_body={},
+        proxy_url=proxy_url, insecure_tls=insecure,
+    )
+    if post_res.get("cf_blocked"):
+        return {"ok": False, "status": "blocked_captcha", "message": "签到提交触发 Cloudflare / 人机验证", "state": out}
+    if post_res["status"] == 401:
+        return {"ok": False, "status": "auth_expired", "message": "会话 Cookie 已失效，请重新复制 cURL 导入", "state": out}
+    pj = post_res.get("json") if isinstance(post_res.get("json"), dict) else {}
+    msg = _extract_msg(post_res)
+    if pj.get("alreadyCheckedIn") or _is_already_msg(msg, post_res["status"]):
+        out["checked_in_today"] = True
+        return {"ok": True, "status": "already", "reward": rew, "message": "今日已签到", "state": out}
+    if not post_res.get("ok"):
+        return {"ok": False, "status": "error", "message": msg or f"签到失败 (HTTP {post_res['status']})", "state": out}
+
+    got = _to_float(pj.get("reward"))
+    if got is None:
+        got = rew
+    bonus = _to_float(pj.get("levelBonusQuota")) or 0.0
+    trust_got = _to_float(pj.get("trustReward")) or 0.0
+    new_streak = _to_int(pj.get("streak"))
+    if new_streak is not None:
+        out["streak"] = new_streak
+    new_bal = _to_float(pj.get("quotaAvailable") if pj.get("quotaAvailable") is not None else pj.get("quota"))
+    # 回读 /api/me 获取最新可用额度与信任分
+    me2 = _http_request(base + "/api/me", headers=headers, proxy_url=proxy_url, insecure_tls=insecure)
+    if me2.get("ok") and isinstance(me2.get("json"), dict) and isinstance(me2["json"].get("user"), dict):
+        u2 = me2["json"]["user"]
+        b2 = _to_float(u2.get("quotaAvailable") if u2.get("quotaAvailable") is not None else u2.get("quota"))
+        if b2 is not None:
+            new_bal = b2
+        if u2.get("trustScore") is not None:
+            out["extra"]["trust_score"] = _to_float(u2.get("trustScore"))
+        if u2.get("level") is not None:
+            out["extra"]["level"] = _to_int(u2.get("level"))
+    if new_bal is not None:
+        out["balance"] = new_bal
+    out["checked_in_today"] = True
+    out["today_reward"] = (got + bonus) if (got is not None and bonus > 0) else got
+
+    parts = [f"签到成功 +{got:g} 额度" if got is not None else "签到成功"]
+    if trust_got > 0:
+        parts.append(f"+{trust_got:g} 信任分")
+    if bonus > 0:
+        parts.append(f"升级礼包 +{bonus:g} 额度")
+    if out.get("streak"):
+        parts.append(f"连签 {out['streak']} 天")
+    if out.get("balance") is not None:
+        parts.append(f"余额 {out['balance']:,.2f}")
+    return {
+        "ok": True,
+        "status": "ok",
+        "reward": out["today_reward"],
+        "message": " · ".join(parts),
+        "state": out,
+    }
+
+
 def _exec_custom_http(site, do_checkin, proxy_url):
     custom = site.get("custom") or {}
     url = custom.get("checkin_url") if do_checkin else (custom.get("status_url") or custom.get("checkin_url"))
@@ -1920,6 +2193,8 @@ def run_site(accounts_dir, site_id, do_checkin=True, trigger="manual", force=Fal
             res = _exec_sub2api_perks(accounts_dir, site, do_checkin, proxy_url)
         elif adapter == "newapi_checkin":
             res = _exec_newapi(accounts_dir, site, do_checkin, proxy_url)
+        elif adapter == "session_api_checkin":
+            res = _exec_session_api_checkin(accounts_dir, site, do_checkin, proxy_url)
         else:
             res = _exec_custom_http(site, do_checkin, proxy_url)
     except Exception as exc:

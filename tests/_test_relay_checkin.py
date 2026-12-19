@@ -63,6 +63,10 @@ class MockRelayState:
         self.custom_ci_done = False
         self.perks_done = False
         self.newapi_done = False
+        self.session_done = False
+        self.session_mode = False
+        self.session_cookie = "sid=demo_http_only_cookie_777"
+        self.session_quota = 1338.45
         self.balance = 100.0
         self.cf_mode = False
         self.next_reset_iso = "2099-01-01T12:00:00+08:00"
@@ -102,6 +106,33 @@ class MockRelayHandler(BaseHTTPRequestHandler):
         MOCK.calls.append(("GET", path))
         if MOCK.cf_mode:
             return self._send(403, raw=b"<html><title>Just a moment...</title></html>", headers={"cf-mitigated": "challenge"})
+        if MOCK.session_mode:
+            if path == "/":
+                return self._send(200, raw=b"<!doctype html><title>DemoConsole \xe2\x80\x94 API</title>")
+            if path == "/api/config":
+                return self._send(200, {"ok": True, "levels": [{"level": 1}], "captcha": {"required": True}})
+            if path == "/api/me":
+                if (self.headers.get("Cookie") or "") != MOCK.session_cookie:
+                    return self._send(200, {"ok": True, "user": None})
+                return self._send(200, {
+                    "ok": True,
+                    "user": {
+                        "username": "tester",
+                        "level": 1,
+                        "trustScore": 120,
+                        "quota": MOCK.session_quota,
+                        "quotaAvailable": MOCK.session_quota,
+                        "status": "ACTIVE",
+                    },
+                    "checkin": {
+                        "reward": 100,
+                        "checkedInToday": MOCK.session_done,
+                        "streak": 2 if MOCK.session_done else 1,
+                        "trustReward": 0,
+                    },
+                    "benefits": {"effectiveConcurrency": 4},
+                })
+            return self._send(404, {"error": "not found"})
         if path == "/api/v1/settings/public":
             return self._send(200, {"code": 0, "data": {
                 "site_name": "MockSub2API", "version": "0.2.30",
@@ -149,6 +180,23 @@ class MockRelayHandler(BaseHTTPRequestHandler):
         MOCK.calls.append(("POST", path))
         if MOCK.cf_mode:
             return self._send(403, raw=b"<html><title>Just a moment...</title></html>", headers={"cf-mitigated": "challenge"})
+        if MOCK.session_mode:
+            if path == "/api/checkin":
+                if (self.headers.get("Cookie") or "") != MOCK.session_cookie:
+                    return self._send(401, {"error": {"code": "UNAUTHORIZED", "message": "login required"}})
+                if MOCK.session_done:
+                    return self._send(200, {"alreadyCheckedIn": True, "streak": 2, "quota": MOCK.session_quota})
+                MOCK.session_done = True
+                MOCK.session_quota += 100.0
+                return self._send(200, {
+                    "alreadyCheckedIn": False,
+                    "reward": 100,
+                    "trustReward": 10,
+                    "levelBonusQuota": 0,
+                    "quota": MOCK.session_quota,
+                    "streak": 2,
+                })
+            return self._send(404, {"error": "not found"})
         if path == "/api/v1/auth/refresh":
             if body.get("refresh_token") == MOCK.refresh_token:
                 MOCK.refreshed_calls += 1
@@ -389,6 +437,68 @@ class RelayCheckinSubsystemTests(unittest.TestCase):
         # Cycle with empty WorkBuddy pool still runs due relay check-in!
         sched._run_cycle("测试触发", force=True)
         self.assertTrue(MOCK.redeem_done)
+
+    def test_06_session_api_cookie_detect_curl_import_and_checkin(self):
+        MOCK.session_mode = True
+        # 1) Auto-detect Session Cookie panel (/api/me + /api/config + <title>)
+        det = rc.detect_site(self.base + "/console", proxy_mode="direct")
+        self.assertTrue(det["ok"])
+        self.assertEqual(det["panel_type"], "session_api")
+        self.assertEqual(det["adapter"], "session_api_checkin")
+        self.assertEqual(det["name"], "DemoConsole")
+        self.assertTrue(det["turnstile_login"])
+        self.assertEqual(det["auth_mode"], "cookie")
+
+        # 2) Empty-token Console JSON snippet raises actionable HttpOnly Cookie guidance
+        with self.assertRaises(ValueError) as ctx:
+            rc.parse_paste_import(json.dumps({"url": self.base + "/console", "auth_token": "", "refresh_token": ""}))
+        self.assertIn("cURL", str(ctx.exception))
+
+        # 3) Chrome/Edge Copy as cURL (bash) with -b '...' and referer header
+        curl_bash = (
+            f"curl '{self.base}/api/me' \\\n"
+            f"  -H 'referer: {self.base}/console' \\\n"
+            f"  -b '{MOCK.session_cookie}'"
+        )
+        imp = rc.import_from_paste(self.dir, curl_bash, proxy_mode="direct")
+        self.assertFalse(imp["matched_existing"])
+        saved = imp["saved_site"]
+        self.assertEqual(saved["adapter"], "session_api_checkin")
+        self.assertEqual(saved["auth_mode"], "cookie")
+        self.assertTrue(saved["has_cookie"])
+        self.assertEqual(saved["page_url"], self.base + "/console")
+
+        # 4) Windows Copy as cURL (cmd) parser unescapes ^" and extracts -b cookie
+        curl_cmd = (
+            f'curl ^"{self.base}/api/me^" ^\n'
+            f'  -H ^"referer: {self.base}/console^" ^\n'
+            f'  -b ^"{MOCK.session_cookie}^"'
+        )
+        parsed_cmd = rc.parse_paste_import(curl_cmd)
+        self.assertEqual(parsed_cmd["url"], self.base + "/api/me")
+        self.assertEqual(parsed_cmd["cookie"], MOCK.session_cookie)
+        self.assertEqual(parsed_cmd["page_url"], self.base + "/console")
+
+        # 5) Check status & execute check-in
+        st = rc.run_site(self.dir, saved["id"], do_checkin=False)
+        self.assertTrue(st["ok"])
+        self.assertEqual(st["status"], "pending")
+        self.assertEqual(st["balance"], 1338.45)
+        self.assertEqual(st["site"]["state"]["currency"], "额度")
+        self.assertEqual(st["site"]["state"]["extra"]["trust_score"], 120.0)
+
+        ci = rc.run_site(self.dir, saved["id"], do_checkin=True)
+        self.assertTrue(ci["ok"])
+        self.assertEqual(ci["status"], "ok")
+        self.assertEqual(ci["reward"], 100.0)
+        self.assertEqual(ci["balance"], 1438.45)
+        self.assertEqual(ci["site"]["state"]["streak"], 2)
+
+        # 6) Expired cookie (user: null from /api/me) marks auth_expired
+        rc.save_site(self.dir, {"id": saved["id"], "cookie": "sid=expired_cookie"})
+        bad = rc.run_site(self.dir, saved["id"], do_checkin=False)
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["status"], "auth_expired")
 
 
 class RelayProxyAuthAndStreamRetryTests(unittest.TestCase):
