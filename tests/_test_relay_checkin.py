@@ -226,7 +226,7 @@ class RelayCheckinSubsystemTests(unittest.TestCase):
     def test_01_all_sub2api_adapters_newapi_and_custom(self):
         # 1) sub2api_redeem
         rc.save_site(self.dir, {
-            "id": "s-redeem", "name": "大肥鱼Mock", "base_url": self.base,
+            "id": "s-redeem", "name": "RedeemMock", "base_url": self.base,
             "adapter": "sub2api_redeem", "proxy_mode": "direct", "auth_token": MOCK.valid_token,
         })
         r1 = rc.run_site(self.dir, "s-redeem", do_checkin=True)
@@ -240,7 +240,7 @@ class RelayCheckinSubsystemTests(unittest.TestCase):
 
         # 2) sub2api_user_checkin
         rc.save_site(self.dir, {
-            "id": "s-user", "name": "星驰Mock", "base_url": self.base,
+            "id": "s-user", "name": "UserCheckinMock", "base_url": self.base,
             "adapter": "sub2api_user_checkin", "proxy_mode": "direct", "auth_token": MOCK.valid_token,
         })
         r2 = rc.run_site(self.dir, "s-user", do_checkin=True)
@@ -248,9 +248,9 @@ class RelayCheckinSubsystemTests(unittest.TestCase):
         self.assertEqual(r2["reward"], 25.0)
         self.assertEqual(r2["balance"], 145.0)
 
-        # 3) sub2api_custom_checkin with future next_reset_at (ChatflowsAI 12:00 reset)
+        # 3) sub2api_custom_checkin with future next_reset_at (12:00 reset)
         rc.save_site(self.dir, {
-            "id": "s-custom-ci", "name": "ChatflowsMock", "base_url": self.base,
+            "id": "s-custom-ci", "name": "CycleMock", "base_url": self.base,
             "adapter": "sub2api_custom_checkin", "proxy_mode": "direct", "auth_token": MOCK.valid_token,
         })
         r3 = rc.run_site(self.dir, "s-custom-ci", do_checkin=True)
@@ -263,9 +263,9 @@ class RelayCheckinSubsystemTests(unittest.TestCase):
         # After next_reset_at -> DUE again even on same calendar day!
         self.assertTrue(rc.is_site_due(s3, now=s3["state"]["next_reset_at"] + 60))
 
-        # 4) sub2api_perks (Jarvis)
+        # 4) sub2api_perks
         rc.save_site(self.dir, {
-            "id": "s-perks", "name": "贾维斯Mock", "base_url": self.base,
+            "id": "s-perks", "name": "PerksMock", "base_url": self.base,
             "adapter": "sub2api_perks", "proxy_mode": "direct", "auth_token": MOCK.valid_token,
         })
         r4 = rc.run_site(self.dir, "s-perks", do_checkin=True)
@@ -336,22 +336,26 @@ class RelayCheckinSubsystemTests(unittest.TestCase):
         s = rc.load(self.dir)["sites"][0]
         self.assertFalse(rc.is_site_due(s))
 
-    def test_04_presets_and_paste_import_and_detect(self):
-        res = rc.apply_presets(self.dir)
-        self.assertEqual(len(res["added"]), 6)
-        res2 = rc.apply_presets(self.dir)
+    def test_04_batch_add_urls_and_paste_import_and_detect(self):
+        # Batch add via plain URL + Markdown link (deduplicated against same origin)
+        raw_lines = f"{self.base}/redeem\n[演示站B]({self.base}/custom/daily-checkin)\n"
+        res = rc.batch_add_urls(self.dir, raw_lines, proxy_mode="direct")
+        self.assertEqual(len(res["added"]), 1)
+        self.assertEqual(res["added"][0]["name"], "MockSub2API")
+        self.assertEqual(res["added"][0]["adapter"], "sub2api_redeem")
+        # Re-adding same origin skips cleanly
+        res2 = rc.batch_add_urls(self.dir, self.base + "/dashboard", proxy_mode="direct")
         self.assertEqual(len(res2["added"]), 0)
-        self.assertEqual(len(res2["skipped"]), 6)
+        self.assertEqual(len(res2["skipped"]), 1)
 
-        # Paste import JSON updates existing preset by origin
+        # Paste import JSON updates existing site by origin
         raw_json = json.dumps({
-            "url": "https://apikey.casa/redeem",
+            "url": self.base + "/redeem",
             "auth_token": MOCK.valid_token,
             "refresh_token": MOCK.refresh_token,
         })
         imp = rc.import_from_paste(self.dir, raw_json, proxy_mode="direct")
         self.assertTrue(imp["matched_existing"])
-        self.assertEqual(imp["saved_site"]["id"], "apikey-casa")
         self.assertTrue(imp["saved_site"]["has_token"])
         self.assertTrue(imp["saved_site"]["has_refresh_token"])
 
@@ -431,31 +435,36 @@ class RelayProxyAuthAndStreamRetryTests(unittest.TestCase):
         self.assertNotIn("access-control-allow-origin", hdrs)
 
         # Anonymous POST -> 401, no CORS, and body fully drained (no Keep-Alive poisoning!)
-        payload = b'{"url":"https://apikey.casa"}'
+        payload = b'{"url":"https://relay.example.invalid"}'
         st, hdrs, _, rem = self._dispatch("POST", "/relay-checkins/save", headers={"Content-Length": str(len(payload))}, body=payload)
         self.assertEqual(st, 401)
         self.assertNotIn("access-control-allow-origin", hdrs)
         self.assertEqual(rem, b"")
 
-        # Panel authenticated GET + presets + to-provider
+        # Panel authenticated GET + save + to-provider
         auth_h = {"X-Panel-Token": self.panel_tok}
         st, hdrs, data, _ = self._dispatch("GET", "/relay-checkins", headers=auth_h)
         self.assertEqual(st, 200)
         self.assertNotIn("access-control-allow-origin", hdrs)
         self.assertIn("sites", data)
+        self.assertIn("templates", data)
 
-        body = b"{}"
-        st, _, data, _ = self._dispatch("POST", "/relay-checkins/presets", headers={**auth_h, "Content-Length": str(len(body))}, body=body)
+        save_body = json.dumps({"site": {
+            "id": "demo-relay", "name": "Demo Relay",
+            "base_url": "https://relay.example.invalid",
+            "adapter": "sub2api_redeem", "proxy_mode": "direct",
+        }}).encode("utf-8")
+        st, _, data, _ = self._dispatch("POST", "/relay-checkins/save", headers={**auth_h, "Content-Length": str(len(save_body))}, body=save_body)
         self.assertEqual(st, 200)
-        self.assertEqual(len(data["sites"]), 6)
+        self.assertEqual(len(data["sites"]), 1)
 
-        tp_body = json.dumps({"id": "apikey-casa", "api_key": "sk-demo-12345678"}).encode("utf-8")
+        tp_body = json.dumps({"id": "demo-relay", "api_key": "sk-demo-12345678"}).encode("utf-8")
         st, _, tp_data, _ = self._dispatch("POST", "/relay-checkins/to-provider", headers={**auth_h, "Content-Length": str(len(tp_body))}, body=tp_body)
         self.assertEqual(st, 200)
         self.assertTrue(tp_data["ok"])
         self.assertGreater(tp_data["config_revision"], 0)
         pools = wb_egg_pools.load_public(ACCOUNTS).get("pools") or []
-        self.assertTrue(any(p.get("name") == "大肥鱼" for p in pools))
+        self.assertTrue(any(p.get("name") == "Demo Relay" for p in pools))
 
     def test_02_responses_and_messages_zero_byte_stream_retry(self):
         """验证 /v1/responses 与 /v1/messages 首字节前 IncompleteRead(0 bytes read) 透明重连成功。"""

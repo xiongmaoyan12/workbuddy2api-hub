@@ -1532,7 +1532,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
                 <input type="checkbox" class="toggle" id="swRelayAuto" checked>
               </label>
               <button type="button" class="btn sm" id="btnRelaySchedule" title="修改外部中转站自动签到整点">排程整点</button>
-              <button type="button" class="btn sm" id="btnRelayPresets">导入 6 站模板</button>
+              <button type="button" class="btn sm" id="btnRelayBatchAdd">批量贴网址</button>
               <button type="button" class="btn sm" id="btnRelayQuickImport">脚本极速导入</button>
               <button type="button" class="btn sm" id="btnRelayAdd">+ 添加站点</button>
               <button type="button" class="btn sm" id="btnRelayRefreshAll">刷新余额</button>
@@ -1550,7 +1550,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           <div class="relay-grid" id="relayCheckinGrid">
             <div class="relay-empty" style="grid-column:1/-1">
               <div style="font-weight:700;font-size:14px">尚未添加外部中转站</div>
-              <div class="muted" style="font-size:12px">点击下方「一键导入 6 站模板」快速预置大肥鱼 / OmniAi / AI福利站 / ChatflowsAI / 贾维斯 / 星驰API，再用脚本 10 秒填入 Token。</div>
+              <div class="muted" style="font-size:12px">支持任意 Sub2API / New API / One API / Veloera 中转站：可批量粘贴多个网址自动识别，或用脚本 10 秒导入 Token。</div>
             </div>
           </div>
         </div>
@@ -2278,8 +2278,9 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     <div class="drawer-bd" style="gap:14px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <div class="relay-tabs" id="rcModeTabs">
-          <button type="button" data-rctab="paste" class="active">⚡ 浏览器脚本极速导入（推荐）</button>
-          <button type="button" data-rctab="form">🛠 网址探测 / 手动配置</button>
+          <button type="button" data-rctab="paste" class="active">⚡ 脚本极速导入（推荐）</button>
+          <button type="button" data-rctab="batch">📋 批量贴网址探测</button>
+          <button type="button" data-rctab="form">🛠 单站配置</button>
         </div>
         <span class="muted" style="font-size:11.5px">同站点可建多条记录支持多账号</span>
       </div>
@@ -2292,7 +2293,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
             <button type="button" class="btn sm primary" id="btnCopyRelaySnippet">一键复制提取代码</button>
           </div>
           <div class="muted" style="font-size:12px;line-height:1.55">
-            打开并登录任意 Sub2API 中转站（如大肥鱼 / OmniAi / AI福利站 / ChatflowsAI / 贾维斯 / 星驰API）→ 按 <kbd>F12</kbd> 切到 <b>Console（控制台）</b> → 粘贴下面代码回车，即可自动把当前站点的网址与 <code>auth_token</code> / <code>refresh_token</code> 复制到剪贴板：
+            打开并登录任意 Sub2API / New API 中转站网页 → 按 <kbd>F12</kbd> 切到 <b>Console（控制台）</b> → 粘贴下面代码回车，即可自动把当前站点的网址与 <code>auth_token</code> / <code>refresh_token</code> 复制到剪贴板：
           </div>
           <div class="relay-code-box" id="rcSnippetBox"></div>
         </div>
@@ -2301,7 +2302,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           <div class="ps-sec-hd">
             <h4>第 2 步：粘贴提取结果（也支持直接粘贴 curl 命令或 网址 + Token）</h4>
           </div>
-          <textarea class="input mono" id="rcPasteInput" rows="5" placeholder='粘贴刚才复制的 JSON，例如：{"url":"https://apikey.casa/redeem","auth_token":"eyJ...","refresh_token":"..."}'></textarea>
+          <textarea class="input mono" id="rcPasteInput" rows="5" placeholder='粘贴刚才复制的 JSON，例如：{"url":"https://your-relay.example.com/redeem","auth_token":"eyJ...","refresh_token":"..."}'></textarea>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <label style="font-size:12px;color:var(--dim)">代理出口</label>
             <select class="input" id="rcPasteProxy" style="width:auto;min-width:170px">
@@ -2313,12 +2314,34 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         </div>
       </div>
 
-      <!-- 模式 2：网址探测 / 手动精配 -->
+      <!-- 模式 2：批量粘贴多个中转站网址自动探测 -->
+      <div id="rcTabBatch" hidden style="display:flex;flex-direction:column;gap:12px">
+        <div class="ps-sec">
+          <div class="ps-sec-hd">
+            <h4>一次粘贴多个中转站网址，自动识别面板类型、站名与签到协议</h4>
+            <span class="badge accent">最多 20 个 / 次</span>
+          </div>
+          <div class="muted" style="font-size:12px;line-height:1.55">
+            每行一个网址（支持纯 URL 或 Markdown 链接 <code>[站名](https://...)</code>）。网关会自动并发识别 Sub2API（兑换页 / 仪表盘 / 周期签到 / 福利补给页）与 New API / One API / Veloera，已存在的同域名站点会自动去重跳过。
+          </div>
+          <textarea class="input mono" id="rcBatchUrls" rows="7" placeholder="https://relay-a.example.com/redeem&#10;https://relay-b.example.com/custom/daily-checkin&#10;https://relay-c.example.com/dashboard"></textarea>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <label style="font-size:12px;color:var(--dim)">探测代理出口</label>
+            <select class="input" id="rcBatchProxy" style="width:auto;min-width:170px">
+              <option value="system">跟随本机系统代理（推荐）</option>
+              <option value="direct">直连（不走代理）</option>
+            </select>
+            <span class="muted" style="font-size:11.5px">添加后再用「脚本极速导入」逐站贴入 Token 即可开签</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 模式 3：网址探测 / 手动精配 -->
       <div id="rcTabForm" hidden style="display:flex;flex-direction:column;gap:12px">
         <div class="ps-sec">
           <div class="ps-sec-hd">
-            <h4>常用中转站一键预设</h4>
-            <span class="muted" style="font-size:11px">点击即填入地址与签到协议</span>
+            <h4>按面板类型快速选择</h4>
+            <span class="muted" style="font-size:11px">输入你自己的站点网址后点「自动探测」最省事</span>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap" id="rcPresetChips"></div>
         </div>
@@ -2330,8 +2353,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           </div>
           <input type="hidden" id="rcId">
           <div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px">
-            <label class="field"><span>站点网址 / 签到页 URL</span><input type="text" class="input mono" id="rcUrl" placeholder="https://apikey.casa/redeem"></label>
-            <label class="field"><span>站点名称</span><input type="text" class="input" id="rcName" placeholder="例如：大肥鱼"></label>
+            <label class="field"><span>站点网址 / 签到页 URL</span><input type="text" class="input mono" id="rcUrl" placeholder="https://your-relay.example.com/redeem"></label>
+            <label class="field"><span>站点名称</span><input type="text" class="input" id="rcName" placeholder="自动识别或手动命名"></label>
           </div>
           <div id="rcDetectHint" class="muted" style="font-size:11.5px;display:none"></div>
           <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px">
@@ -2346,7 +2369,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
                 <option value="custom_http">自定义 HTTP 接口</option>
               </select>
             </label>
-            <label class="field"><span>API 转发地址（一键接入外部渠道用）</span><input type="text" class="input mono" id="rcApiBase" placeholder="https://apikey.casa/v1"></label>
+            <label class="field"><span>API 转发地址（一键接入外部渠道用）</span><input type="text" class="input mono" id="rcApiBase" placeholder="https://your-relay.example.com/v1"></label>
           </div>
         </div>
 
@@ -2419,6 +2442,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     <div class="drawer-ft">
       <button type="button" class="btn" id="btnCancelRelayDrawer">取消</button>
       <button type="button" class="btn primary" id="btnRelayDoPaste">智能识别并导入</button>
+      <button type="button" class="btn primary" id="btnRelayDoBatch" hidden>批量探测并添加</button>
       <button type="button" class="btn primary" id="btnRelaySaveForm" hidden>保存配置</button>
     </div>
   </div>
@@ -4549,11 +4573,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if(!sites.length){
       grid.innerHTML = '<div class="relay-empty" style="grid-column:1/-1">' +
         '<div style="font-weight:750;font-size:14px">还没有托管任何外部中转站</div>' +
-        '<div class="muted" style="font-size:12px;max-width:560px;line-height:1.6">支持 <b>Sub2API</b>（兑换页 / 仪表盘 / 周期日历 / 福利补给页）与 <b>New API / One API / Veloera</b>，也支持一键导入你常用的 6 大中转站模板，配置好 Token 后每天定时自动签到并统计全站余额。</div>' +
+        '<div class="muted" style="font-size:12px;max-width:560px;line-height:1.6">支持任意 <b>Sub2API</b>（兑换页 / 仪表盘 / 周期日历 / 福利补给页）、<b>New API / One API / Veloera</b> 与自定义接口。粘贴你的中转站网址即可自动识别协议，配置 Token 后每天定时自动签到并统计全站余额。</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px">' +
-          '<button type="button" class="btn primary sm" data-rempty="presets">一键导入常用 6 站模板</button>' +
-          '<button type="button" class="btn sm" data-rempty="paste">⚡ 浏览器脚本极速导入</button>' +
-          '<button type="button" class="btn sm" data-rempty="form">+ 手动添加网址</button>' +
+          '<button type="button" class="btn primary sm" data-rempty="paste">⚡ 浏览器脚本极速导入</button>' +
+          '<button type="button" class="btn sm" data-rempty="batch">📋 批量粘贴多个网址</button>' +
+          '<button type="button" class="btn sm" data-rempty="form">+ 手动添加单个网址</button>' +
         '</div></div>';
       return;
     }
@@ -4652,10 +4676,12 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   const RELAY_SNIPPET = "(() => { const d = JSON.stringify({url: location.href, auth_token: localStorage.getItem('auth_token') || localStorage.getItem('token') || '', refresh_token: localStorage.getItem('refresh_token') || ''}); try { copy(d); console.log('✅ 已复制到剪贴板，请切回网关粘贴'); } catch (e) { navigator.clipboard.writeText(d).then(() => console.log('✅ 已复制到剪贴板')).catch(() => prompt('请全选复制下方内容:', d)); } })();";
 
   function setRelayDrawerTab(mode){
-    STATE.relayMode = mode === 'form' ? 'form' : 'paste';
+    STATE.relayMode = (mode === 'form' || mode === 'batch') ? mode : 'paste';
     $('rcTabPaste').hidden = STATE.relayMode !== 'paste';
+    if($('rcTabBatch')) $('rcTabBatch').hidden = STATE.relayMode !== 'batch';
     $('rcTabForm').hidden = STATE.relayMode !== 'form';
     $('btnRelayDoPaste').hidden = STATE.relayMode !== 'paste';
+    if($('btnRelayDoBatch')) $('btnRelayDoBatch').hidden = STATE.relayMode !== 'batch';
     $('btnRelaySaveForm').hidden = STATE.relayMode !== 'form';
     document.querySelectorAll('#rcModeTabs button').forEach(b => {
       b.classList.toggle('active', b.dataset.rctab === STATE.relayMode);
@@ -4681,23 +4707,28 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       if(selectedSlot) sel.value = selectedSlot;
     }
     const pSel = $('rcPasteProxy');
-    if(pSel){
-      const baseOpts = '<option value="system">跟随本机系统代理（推荐）</option><option value="direct">直连（不走代理）</option>';
-      const slotOpts = slots.map(s => '<option value="slot:' + esc(s.id) + '">槽位：' + esc(s.name) + '</option>').join('');
-      pSel.innerHTML = baseOpts + slotOpts;
-    }
+    const bSel = $('rcBatchProxy');
+    const baseOpts = '<option value="system">跟随本机系统代理（推荐）</option><option value="direct">直连（不走代理）</option>';
+    const slotOpts = slots.map(s => '<option value="slot:' + esc(s.id) + '">槽位：' + esc(s.name) + '</option>').join('');
+    if(pSel) pSel.innerHTML = baseOpts + slotOpts;
+    if(bSel) bSel.innerHTML = baseOpts + slotOpts;
   }
 
   function openRelayDrawer(mode, siteObj){
     if($('rcSnippetBox')) $('rcSnippetBox').textContent = RELAY_SNIPPET;
-    const presets = (STATE.relayData && STATE.relayData.presets) || [];
+    const tpls = (STATE.relayData && STATE.relayData.templates) || [
+      {id:'tpl-sub2api-auto', label:'Sub2API（自动识别）', adapter:'auto'},
+      {id:'tpl-newapi', label:'New API / One API / Veloera', adapter:'newapi_checkin'},
+      {id:'tpl-custom', label:'自定义 HTTP 接口', adapter:'custom_http'},
+    ];
     if($('rcPresetChips')){
-      $('rcPresetChips').innerHTML = presets.map((p, idx) =>
-        '<button type="button" class="preset-chip" data-rpreset="' + idx + '">+ ' + esc(p.name) + '</button>'
+      $('rcPresetChips').innerHTML = tpls.map((p, idx) =>
+        '<button type="button" class="preset-chip" data-rtpl="' + idx + '">' + esc(p.label) + '</button>'
       ).join('');
     }
     fillRelayProxySlots(siteObj && siteObj.proxy_slot);
     $('rcPasteInput').value = '';
+    if($('rcBatchUrls')) $('rcBatchUrls').value = '';
     $('rcDetectHint').style.display = 'none';
     const isEdit = !!(siteObj && siteObj.id);
     $('rcDrawerTitle').textContent = isEdit ? ('编辑中转站：' + (siteObj.name || siteObj.id)) : '添加外部中转站签到';
@@ -6657,17 +6688,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         toast('已更新中转站定时签到整点', 'ok');
       } catch(e){ toast(e.message, 'bad'); }
     };
-    const doImportRelayPresets = async () => {
-      try {
-        const r = await apiPost('/relay-checkins/presets', {});
-        STATE.relayData = r;
-        renderRelayCheckins();
-        const added = (r.added || []).length;
-        const skipped = (r.skipped || []).length;
-        toast(added ? ('已导入 ' + added + ' 个常用中转站' + (skipped ? ('（跳过已存在 ' + skipped + ' 个）') : '')) : '常用 6 个站点均已存在，无需重复导入', added ? 'ok' : 'info');
-      } catch(e){ toast(e.message, 'bad'); }
-    };
-    if($('btnRelayPresets')) $('btnRelayPresets').onclick = doImportRelayPresets;
+    if($('btnRelayBatchAdd')) $('btnRelayBatchAdd').onclick = () => openRelayDrawer('batch');
     if($('btnRelayQuickImport')) $('btnRelayQuickImport').onclick = () => openRelayDrawer('paste');
     if($('btnRelayAdd')) $('btnRelayAdd').onclick = () => openRelayDrawer('form');
     if($('btnRelayRefreshAll')) $('btnRelayRefreshAll').onclick = async () => {
@@ -6697,7 +6718,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if($('relayCheckinGrid')) $('relayCheckinGrid').onclick = async e => {
       const emp = e.target.closest('button[data-rempty]');
       if(emp){
-        if(emp.dataset.rempty === 'presets') return doImportRelayPresets();
+        if(emp.dataset.rempty === 'batch') return openRelayDrawer('batch');
         if(emp.dataset.rempty === 'paste') return openRelayDrawer('paste');
         return openRelayDrawer('form');
       }
@@ -6782,22 +6803,38 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if($('rcAdapter')) $('rcAdapter').onchange = syncRelayFormVisibility;
     if($('rcProxyMode')) $('rcProxyMode').onchange = syncRelayFormVisibility;
     if($('rcPresetChips')) $('rcPresetChips').onclick = e => {
-      const b = e.target.closest('button[data-rpreset]');
+      const b = e.target.closest('button[data-rtpl]');
       if(!b) return;
-      const presets = (STATE.relayData && STATE.relayData.presets) || [];
-      const p = presets[Number(b.dataset.rpreset)];
+      const tpls = (STATE.relayData && STATE.relayData.templates) || [
+        {label:'Sub2API（自动识别）', adapter:'auto', hint:'填入站点网址后点「自动探测」即可识别具体签到协议'},
+        {label:'New API / One API / Veloera', adapter:'newapi_checkin', hint:'请填入站点网址与 Access Token (+ User ID) 或 Cookie'},
+        {label:'自定义 HTTP 接口', adapter:'custom_http', hint:'请在下方填写自定义签到 URL 与成功关键字'},
+      ];
+      const p = tpls[Number(b.dataset.rtpl)];
       if(!p) return;
-      $('rcUrl').value = p.page_url || p.base_url || '';
-      $('rcName').value = p.name || '';
       $('rcAdapter').value = p.adapter || 'auto';
-      $('rcApiBase').value = p.api_base_url || '';
-      $('rcNote').value = p.note || '';
-      const hasTs = !!p.turnstile_login;
-      $('rcTurnstileWarn').hidden = !hasTs;
-      $('rcEmail').disabled = hasTs;
-      $('rcPassword').disabled = hasTs;
       syncRelayFormVisibility();
-      toast('已套用「' + p.name + '」模板，填入 Token 即可保存', 'info');
+      toast('已切换为「' + p.label + '」模式' + (p.hint ? ('：' + p.hint) : ''), 'info');
+    };
+    if($('btnRelayDoBatch')) $('btnRelayDoBatch').onclick = async () => {
+      const raw = ($('rcBatchUrls').value || '').trim();
+      if(!raw){ toast('请先粘贴至少一个中转站网址（每行一个）', 'warn'); return; }
+      const b = $('btnRelayDoBatch');
+      b.disabled = true; const prev = b.textContent; b.textContent = '并发探测添加中…';
+      try {
+        const pv = $('rcBatchProxy').value || 'system';
+        const pm = pv.startsWith('slot:') ? 'slot' : pv;
+        const ps = pv.startsWith('slot:') ? pv.slice(5) : '';
+        const r = await apiPost('/relay-checkins/batch-add', {urls: raw, proxy_mode: pm, proxy_slot: ps});
+        STATE.relayData = r;
+        $('relayDrawer').hidden = true;
+        renderTasks();
+        const addN = (r.added || []).length;
+        const skipN = (r.skipped || []).length;
+        const failN = (r.failed || []).length;
+        toast('批量探测完成：新增 ' + addN + ' 个' + (skipN ? (' · 已存在跳过 ' + skipN + ' 个') : '') + (failN ? (' · 受限 ' + failN + ' 个') : ''), addN ? 'ok' : (failN ? 'warn' : 'info'));
+      } catch(err){ toast(err.message, 'bad'); }
+      finally { b.disabled = false; b.textContent = prev; }
     };
     if($('btnRelayDetect')) $('btnRelayDetect').onclick = async () => {
       const url = ($('rcUrl').value || '').trim();

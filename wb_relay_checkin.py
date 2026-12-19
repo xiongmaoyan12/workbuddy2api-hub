@@ -4,13 +4,13 @@
 数据存放在受保护目录 ``accounts/relay-checkins.json``（原子写入、绝不随仓库提交、
 前端响应全程脱敏，不下发任何明文 Token / RefreshToken / Cookie / 密码）。
 
-支持协议适配器：
-1. ``sub2api_redeem``         : GET/POST ``/api/v1/redeem/checkin``（大肥鱼、AI福利站等 Sub2API 0.2.19+）
-2. ``sub2api_user_checkin``   : GET/POST ``/api/v1/user/checkin``（星驰API等 Sub2API 0.2.30+ 仪表盘签到）
-3. ``sub2api_custom_checkin`` : GET ``/api/checkin/status`` + POST ``/api/checkin``（OmniAi、ChatflowsAI，
-                                精确解析 ``period_key`` 与 ``next_reset_at``，原生支持 12:00 周期刷新）
-4. ``sub2api_perks``          : GET ``/perks/api/status`` + POST ``/perks/api/checkin``（贾维斯公益站，
-                                同步读取连签天数、上限提示、今日消费/返还与补给箱数量）
+支持协议适配器（均支持通过网址自动探测识别）：
+1. ``sub2api_redeem``         : GET/POST ``/api/v1/redeem/checkin``（Sub2API 兑换页每日签到）
+2. ``sub2api_user_checkin``   : GET/POST ``/api/v1/user/checkin``（Sub2API 仪表盘每日签到）
+3. ``sub2api_custom_checkin`` : GET ``/api/checkin/status`` + POST ``/api/checkin``（Sub2API 独立签到页，
+                                精确解析 ``period_key`` 与 ``next_reset_at``，兼容 00:00/12:00 周期刷新）
+4. ``sub2api_perks``          : GET ``/perks/api/status`` + POST ``/perks/api/checkin``（Sub2API 福利补给页，
+                                同步读取连签天数、上限提示、今日消费/返还与补给箱状态）
 5. ``newapi_checkin``         : GET ``/api/user/self`` + POST ``/api/user/checkin`` / ``/api/user/check_in``
 6. ``custom_http``            : 自定义 URL / Method / Headers / Cookie / 成功关键字兜底
 
@@ -69,73 +69,25 @@ ADAPTER_LABELS = {
 PROXY_MODES = ("system", "direct", "slot", "custom")
 AUTH_MODES = ("token", "cookie", "newapi_token", "password")
 
-# 常用 6 大 Sub2API 中转站一键模板（仅公开域名与协议结构，不含任何凭据）
-PRESET_SITES = [
+# 通用协议模板（不含任何具体第三方站域名，用户按自己的中转站网址自由添加）
+PROTOCOL_TEMPLATES = [
     {
-        "id": "apikey-casa",
-        "name": "大肥鱼",
-        "base_url": "https://apikey.casa",
-        "page_url": "https://apikey.casa/redeem",
-        "api_base_url": "https://apikey.casa/v1",
-        "adapter": "sub2api_redeem",
-        "turnstile_login": False,
-        "proxy_mode": "system",
-        "note": "Sub2API 每日签到（北京时间 00:00 刷新）",
+        "id": "tpl-sub2api-auto",
+        "label": "Sub2API（自动识别签到路径）",
+        "adapter": "auto",
+        "hint": "粘贴任意 Sub2API 网址点「自动探测」，兼容兑换页、仪表盘、周期签到与福利补给页",
     },
     {
-        "id": "omniai",
-        "name": "OmniAi",
-        "base_url": "https://sub.omniai.cc",
-        "page_url": "https://sub.omniai.cc/custom/daily-checkin",
-        "api_base_url": "https://sub.omniai.cc/v1",
-        "adapter": "sub2api_custom_checkin",
-        "turnstile_login": False,
-        "proxy_mode": "system",
-        "note": "Sub2API 连续签到日历（每天递增，月初重置）",
+        "id": "tpl-newapi",
+        "label": "New API / One API / Veloera",
+        "adapter": "newapi_checkin",
+        "hint": "支持 Access Token + User ID 或 Cookie，自动适配 /api/user/checkin 与 /api/user/check_in",
     },
     {
-        "id": "apifuli",
-        "name": "AI福利站",
-        "base_url": "https://apifuli.com",
-        "page_url": "https://apifuli.com/checkin",
-        "api_base_url": "https://apifuli.com/v1",
-        "adapter": "sub2api_redeem",
-        "turnstile_login": False,
-        "proxy_mode": "system",
-        "note": "Sub2API 每日签到（北京时间 00:00 刷新）",
-    },
-    {
-        "id": "chatflowsai",
-        "name": "ChatflowsAI",
-        "base_url": "https://ai.chatflowsai.com",
-        "page_url": "https://ai.chatflowsai.com/custom/daily-checkin",
-        "api_base_url": "https://ai.chatflowsai.com/v1",
-        "adapter": "sub2api_custom_checkin",
-        "turnstile_login": False,
-        "proxy_mode": "system",
-        "note": "Sub2API 周期签到（按 next_reset_at，含 12:00 刷新）",
-    },
-    {
-        "id": "jarvisai",
-        "name": "贾维斯公益站",
-        "base_url": "https://jarvisai.to",
-        "page_url": "https://jarvisai.to/custom/perks",
-        "api_base_url": "https://jarvisai.to/v1",
-        "adapter": "sub2api_perks",
-        "turnstile_login": True,
-        "proxy_mode": "system",
-        "note": "Sub2API 福利签到 + 连签阶梯/补给箱状态（登录有 Turnstile，推荐浏览器提取 Token）",
-    },
-    {
-        "id": "xingchiapi",
-        "name": "星驰API公益站",
-        "base_url": "https://xingchiapi.com",
-        "page_url": "https://xingchiapi.com/dashboard",
-        "api_base_url": "https://api.xingchiapi.com/v1",
-        "adapter": "sub2api_user_checkin",
-        "turnstile_login": True,
-        "proxy_mode": "system",
-        "note": "Sub2API 仪表盘每日签到（登录有 Turnstile，推荐浏览器提取 Token）",
+        "id": "tpl-custom",
+        "label": "自定义 HTTP 接口",
+        "adapter": "custom_http",
+        "hint": "任意小众站自定义签到 URL、请求方法、Cookie/Token 与成功关键字",
     },
 ]
 
@@ -602,7 +554,7 @@ def load_public(accounts_dir):
         "summary": summarize_doc(doc, now_ts),
         "sites": [redact_site(s, now_ts) for s in doc["sites"]],
         "history": list(reversed(doc["history"][-40:])),
-        "presets": list(PRESET_SITES),
+        "templates": list(PROTOCOL_TEMPLATES),
         "adapters": [{"id": k, "label": ADAPTER_LABELS[k]} for k in ADAPTERS],
     }
 
@@ -694,7 +646,7 @@ def save_site(accounts_dir, payload):
 
         norm = _normalize_site(merged)
         if not norm:
-            raise ValueError("请输入有效的中转站网址（例如 https://apikey.casa）")
+            raise ValueError("请输入有效的中转站网址（例如 https://your-relay.example.com）")
         # 保留既有运行状态（换了新凭据时自动清除旧 auth_expired 警告）
         norm["state"] = _normalize_state(old.get("state"))
         if str(raw.get("auth_token") or "").strip() or str(raw.get("refresh_token") or "").strip() or str(raw.get("cookie") or "").strip():
@@ -741,34 +693,102 @@ def delete_site(accounts_dir, site_id):
         return load_public(accounts_dir)
 
 
-def apply_presets(accounts_dir, preset_ids=None):
-    """一键非破坏导入常用预设站点（已存在同域名或同 ID 的不覆盖）。"""
-    wanted = set(str(x).strip() for x in (preset_ids or [])) if preset_ids else None
+def batch_add_urls(accounts_dir, raw_urls, proxy_mode="system", proxy_slot="", proxy_url="", insecure_tls=False):
+    """批量解析多行网址（支持纯 URL 或 Markdown 链接 [名称](URL)），并发自动探测并去重添加。"""
+    items = []
+    seen_origins = set()
+    if isinstance(raw_urls, str):
+        lines = raw_urls.splitlines()
+    elif isinstance(raw_urls, (list, tuple)):
+        lines = [str(x or "") for x in raw_urls]
+    else:
+        raise ValueError("请粘贴至少一个中转站网址（每行一个）")
+
+    for line in lines:
+        s = str(line or "").strip()
+        if not s:
+            continue
+        custom_name = ""
+        m_md = re.search(r"\[([^\]]+)\]\((https?://[^\s)]+)\)", s)
+        if m_md:
+            custom_name = m_md.group(1).strip()
+            url = m_md.group(2).strip()
+        else:
+            m_u = re.search(r"https?://[^\s'\"<>]+", s)
+            url = m_u.group(0).rstrip("',;\"])") if m_u else s
+        origin = normalize_origin(url)
+        if not origin or origin in seen_origins:
+            continue
+        seen_origins.add(origin)
+        items.append({"url": url, "origin": origin, "name_hint": custom_name})
+
+    if not items:
+        raise ValueError("未识别到有效网址，请粘贴以 https:// 开头的站点地址（支持多行）")
+    items = items[:20]
+
+    import concurrent.futures
+    existing_origins = {s["base_url"] for s in load(accounts_dir).get("sites") or []}
+    to_probe = [it for it in items if it["origin"] not in existing_origins]
+    skipped = [it["origin"] for it in items if it["origin"] in existing_origins]
+
+    def _probe_one(it):
+        det = detect_site(
+            it["url"], accounts_dir=accounts_dir,
+            proxy_mode=proxy_mode, proxy_slot=proxy_slot, proxy_url=proxy_url,
+            insecure_tls=insecure_tls,
+        )
+        return it, det
+
+    probed = []
+    if to_probe:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(to_probe))) as ex:
+            probed = list(ex.map(_probe_one, to_probe))
+
     added = []
-    skipped = []
-    with _LOCK:
-        doc = load(accounts_dir)
-        existing_ids = {s["id"] for s in doc["sites"]}
-        existing_origins = {s["base_url"] for s in doc["sites"]}
-        for p in PRESET_SITES:
-            if wanted is not None and p["id"] not in wanted:
-                continue
-            origin = normalize_origin(p["base_url"])
-            if p["id"] in existing_ids or origin in existing_origins:
-                skipped.append(p["name"])
-                continue
-            norm = _normalize_site(p)
-            if norm:
-                doc["sites"].append(norm)
-                existing_ids.add(norm["id"])
-                existing_origins.add(origin)
-                added.append(norm["name"])
-        if added:
-            _save_doc(accounts_dir, doc)
-        out = load_public(accounts_dir)
-        out["added"] = added
-        out["skipped"] = skipped
-        return out
+    failed = []
+    for it, det in probed:
+        if det.get("ok"):
+            site_payload = {
+                "id": det["id"],
+                "name": det["name"] or it["name_hint"] or slug_from_origin(it["origin"]),
+                "base_url": det["base_url"],
+                "page_url": it["url"],
+                "api_base_url": det["api_base_url"],
+                "adapter": det["adapter"],
+                "turnstile_login": bool(det.get("turnstile_login")),
+                "proxy_mode": proxy_mode or "system",
+                "proxy_slot": proxy_slot or "",
+                "proxy_url": proxy_url or "",
+                "insecure_tls": bool(insecure_tls),
+                "note": det.get("hint") or "",
+            }
+            save_site(accounts_dir, site_payload)
+            added.append({"name": site_payload["name"], "base_url": site_payload["base_url"], "adapter": site_payload["adapter"]})
+        elif det.get("cf_blocked"):
+            failed.append({"url": it["url"], "error": det.get("error") or "触发 Cloudflare / 人机验证"})
+        else:
+            fallback_name = it["name_hint"] or slug_from_origin(it["origin"])
+            site_payload = {
+                "id": slug_from_origin(it["origin"]),
+                "name": fallback_name,
+                "base_url": it["origin"],
+                "page_url": it["url"],
+                "api_base_url": it["origin"] + "/v1",
+                "adapter": "auto",
+                "proxy_mode": proxy_mode or "system",
+                "proxy_slot": proxy_slot or "",
+                "proxy_url": proxy_url or "",
+                "insecure_tls": bool(insecure_tls),
+                "note": det.get("error") or "待首次检测自动识别协议",
+            }
+            save_site(accounts_dir, site_payload)
+            added.append({"name": fallback_name, "base_url": it["origin"], "adapter": "auto"})
+
+    out = load_public(accounts_dir)
+    out["added"] = added
+    out["skipped"] = skipped
+    out["failed"] = failed
+    return out
 
 
 # ---- 代理与 HTTP 底层（单站隔离、绝不修改全局 SSL/Proxy） -----------------------
@@ -911,7 +931,7 @@ def detect_site(raw_url, accounts_dir=None, proxy_mode="system", proxy_slot="", 
     """自动识别中转站面板类型、站点名、签到协议与 Turnstile 状态（不绕过任何验证）。"""
     origin = normalize_origin(raw_url)
     if not origin:
-        return {"ok": False, "error": "请输入有效的网址（如 https://apikey.casa）"}
+        return {"ok": False, "error": "请输入有效的网址（如 https://your-relay.example.com）"}
     page_url = str(raw_url or "").strip()
     if not re.match(r"^https?://", page_url, re.I):
         page_url = origin
@@ -1140,46 +1160,36 @@ def import_from_paste(accounts_dir, raw_text, proxy_mode="system", proxy_slot=""
         res["matched_existing"] = True
         return res
 
-    # 先查是否命中内置 6 站预设，否则自动在线探测
-    preset = next((p for p in PRESET_SITES if normalize_origin(p["base_url"]) == origin), None)
-    if preset:
-        new_site = dict(preset)
-        new_site["proxy_mode"] = proxy_mode or preset.get("proxy_mode", "system")
-        if proxy_slot:
-            new_site["proxy_slot"] = proxy_slot
-        if proxy_url:
-            new_site["proxy_url"] = proxy_url
+    det = detect_site(
+        parsed["url"], accounts_dir=accounts_dir,
+        proxy_mode=proxy_mode, proxy_slot=proxy_slot, proxy_url=proxy_url,
+    )
+    if not det.get("ok"):
+        # 探测失败仍允许保存基础条目，方便用户手动选协议
+        new_site = {
+            "id": slug_from_origin(origin),
+            "name": parsed["name"] or slug_from_origin(origin),
+            "base_url": origin,
+            "page_url": parsed["url"],
+            "api_base_url": origin + "/v1",
+            "adapter": "sub2api_redeem" if parsed["auth_token"] else "newapi_checkin",
+            "proxy_mode": proxy_mode or "system",
+            "proxy_slot": proxy_slot or "",
+            "proxy_url": proxy_url or "",
+        }
     else:
-        det = detect_site(
-            parsed["url"], accounts_dir=accounts_dir,
-            proxy_mode=proxy_mode, proxy_slot=proxy_slot, proxy_url=proxy_url,
-        )
-        if not det.get("ok"):
-            # 探测失败仍允许保存基础条目，方便用户手动选协议
-            new_site = {
-                "id": slug_from_origin(origin),
-                "name": parsed["name"] or slug_from_origin(origin),
-                "base_url": origin,
-                "page_url": parsed["url"],
-                "api_base_url": origin + "/v1",
-                "adapter": "sub2api_redeem" if parsed["auth_token"] else "newapi_checkin",
-                "proxy_mode": proxy_mode or "system",
-                "proxy_slot": proxy_slot or "",
-                "proxy_url": proxy_url or "",
-            }
-        else:
-            new_site = {
-                "id": det["id"],
-                "name": parsed["name"] or det["name"],
-                "base_url": det["base_url"],
-                "page_url": parsed["url"] or det["page_url"],
-                "api_base_url": det["api_base_url"],
-                "adapter": det["adapter"],
-                "turnstile_login": bool(det.get("turnstile_login")),
-                "proxy_mode": proxy_mode or "system",
-                "proxy_slot": proxy_slot or "",
-                "proxy_url": proxy_url or "",
-            }
+        new_site = {
+            "id": det["id"],
+            "name": parsed["name"] or det["name"],
+            "base_url": det["base_url"],
+            "page_url": parsed["url"] or det["page_url"],
+            "api_base_url": det["api_base_url"],
+            "adapter": det["adapter"],
+            "turnstile_login": bool(det.get("turnstile_login")),
+            "proxy_mode": proxy_mode or "system",
+            "proxy_slot": proxy_slot or "",
+            "proxy_url": proxy_url or "",
+        }
 
     if parsed["auth_token"]:
         new_site["auth_token"] = parsed["auth_token"]
@@ -1382,7 +1392,7 @@ def _ensure_resolved_adapter(accounts_dir, site, proxy_url):
 # ---- 各类协议具体执行器 -------------------------------------------------------
 
 def _exec_sub2api_redeem(accounts_dir, site, do_checkin, proxy_url):
-    """大肥鱼 (apikey.casa) / AI福利站 (apifuli.com) 等：/api/v1/redeem/checkin"""
+    """Sub2API 兑换页每日签到：/api/v1/redeem/checkin"""
     me_info, me_res = _fetch_sub2api_me(accounts_dir, site, proxy_url)
     if me_res.get("cf_blocked"):
         return {"ok": False, "status": "blocked_captcha", "message": "触发 Cloudflare / 人机验证，请人工网页操作"}
@@ -1471,7 +1481,7 @@ def _exec_sub2api_redeem(accounts_dir, site, do_checkin, proxy_url):
 
 
 def _exec_sub2api_user_checkin(accounts_dir, site, do_checkin, proxy_url):
-    """星驰API (xingchiapi.com) 等：/api/v1/user/checkin"""
+    """Sub2API 仪表盘每日签到：/api/v1/user/checkin"""
     me_info, me_res = _fetch_sub2api_me(accounts_dir, site, proxy_url)
     if me_res.get("cf_blocked"):
         return {"ok": False, "status": "blocked_captcha", "message": "触发 Cloudflare / 人机验证，请人工网页操作"}
@@ -1548,7 +1558,7 @@ def _exec_sub2api_user_checkin(accounts_dir, site, do_checkin, proxy_url):
 
 
 def _exec_sub2api_custom_checkin(accounts_dir, site, do_checkin, proxy_url):
-    """OmniAi (sub.omniai.cc) / ChatflowsAI (ai.chatflowsai.com)：/api/checkin/status + /api/checkin"""
+    """Sub2API 独立周期签到页：/api/checkin/status + /api/checkin"""
     me_info, me_res = _fetch_sub2api_me(accounts_dir, site, proxy_url)
     if me_res.get("cf_blocked"):
         return {"ok": False, "status": "blocked_captcha", "message": "触发 Cloudflare / 人机验证，请人工网页操作"}
@@ -1654,7 +1664,7 @@ def _exec_sub2api_custom_checkin(accounts_dir, site, do_checkin, proxy_url):
 
 
 def _exec_sub2api_perks(accounts_dir, site, do_checkin, proxy_url):
-    """贾维斯公益站 (jarvisai.to)：/perks/api/status + /perks/api/checkin"""
+    """Sub2API 福利补给页签到：/perks/api/status + /perks/api/checkin"""
     me_info, me_res = _fetch_sub2api_me(accounts_dir, site, proxy_url)
     if me_res.get("cf_blocked"):
         return {"ok": False, "status": "blocked_captcha", "message": "触发 Cloudflare / 人机验证，请人工网页操作"}

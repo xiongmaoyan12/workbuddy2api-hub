@@ -23266,10 +23266,24 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._error(400, str(exc), "invalid_request_error")
 
-        if path == "/relay-checkins/presets":
-            ids = payload.get("ids") if isinstance(payload.get("ids"), list) else None
-            res = wb_relay_checkin.apply_presets(ACCOUNTS_DIR, preset_ids=ids)
-            return self._json(200, res)
+        if path == "/relay-checkins/batch-add":
+            try:
+                res = wb_relay_checkin.batch_add_urls(
+                    ACCOUNTS_DIR,
+                    payload.get("urls") if "urls" in payload else (payload.get("raw_text") or ""),
+                    proxy_mode=payload.get("proxy_mode") or "system",
+                    proxy_slot=payload.get("proxy_slot") or "",
+                    proxy_url=payload.get("proxy_url") or "",
+                    insecure_tls=bool(payload.get("insecure_tls")),
+                )
+                if SCHEDULER:
+                    try:
+                        SCHEDULER._reload_schedule()
+                    except Exception:
+                        pass
+                return self._json(200, res)
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
 
         if path == "/relay-checkins/status":
             sid = str(payload.get("id") or "").strip()
