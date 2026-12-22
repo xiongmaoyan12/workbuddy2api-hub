@@ -1,22 +1,23 @@
-# WorkBuddy2API-Hub — 国际版、国内版多账号网关中枢
+# WorkBuddy2API-Hub — 多账号 API 网关与外部中转站签到中枢
 
-将 WorkBuddy（国际版/国内版）与 CodeArts 封装为 OpenAI 兼容 API 的本地多账号网关。支持 Windows、macOS、Linux、Docker 与 OpenWrt，内置网页面板。
+将 WorkBuddy（国际版/国内版）、CodeArts 与任意外部中转站统一聚合为 OpenAI / Anthropic 兼容 API 的本地多账号网关。内置旗舰控制面板、外部中转站多账号自动签到中心与本机智能体一键接入，支持 Windows、macOS、Linux、Docker 与 OpenWrt。
 
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.9+-blue.svg?style=flat-square" alt="Python">
-  <img src="https://img.shields.io/badge/API-OpenAI_Compatible-412991?style=flat-square" alt="OpenAI API">
-  <img src="https://img.shields.io/badge/Dual_Realm-Intl_&_CN-0DBD8B?style=flat-square" alt="Dual Realm">
+  <img src="https://img.shields.io/badge/API-OpenAI_%2F_Anthropic-412991?style=flat-square" alt="API Compatible">
+  <img src="https://img.shields.io/badge/Dual_Realm-Intl_%26_CN-0DBD8B?style=flat-square" alt="Dual Realm">
+  <img src="https://img.shields.io/badge/Relay_Checkin-Multi--Account-F59E0B?style=flat-square" alt="Multi-Account Checkin">
   <img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="License">
 </p>
 
 ## 核心特性
 
-- **标准 API 兼容**：将 WorkBuddy（国际版/国内版）与 CodeArts 封装为标准 OpenAI 格式（Chat Completions / Responses），无缝支持 Codex、Claude Code、NextChat 等各类客户端。
-- **开箱即用与多端部署**：便携版免装环境（Windows 自带精简运行时），支持 Docker、NAS（群晖/飞牛）一键部署及 OpenWrt 路由器固件。
-- **多账号池与出口隔离**：支持浏览器 OAuth 快速导入、每账号独立出口代理槽绑定、设备指纹隔离、自动故障转移与配额轮转。
-- **自动化福利与签到**：内置国内版全套成长任务、加油站签到与猫猫旅行，支持国际版每日活跃会话与 CodeArts 自动签到。
-- **可视化管理看板**：提供 Web 仪表盘，支持实时请求日志、Token/积分透视、多 API Key 权限分发（模型/账号白名单）与额度护栏。
-- **一键工作台启动**：`start-workbuddy-all.bat` 先用 `--probe-only` 检查端口上的实例是否健康，未运行才拉起网关并打开 WorkBuddy 工作台，避免重复启动或误连陌生服务。
+- **三协议兼容与高可靠转发**：完整支持 OpenAI Chat Completions (`/v1/chat/completions`)、OpenAI Responses (`/v1/responses`) 与 Anthropic Messages (`/v1/messages`)，无缝接入 Codex、Claude Code、NextChat 等各类客户端；内置首字节前零字节断流透明重试与流式就地清洗。
+- **外部中转站自动签到中心（支持同站多账号）**：统一托管 Sub2API（兑换页 / 仪表盘 / 周期日历 / 福利补给页）、New API / One API / Veloera、Session Cookie 控制台及自定义 HTTP 接口；支持多网址批量探测、浏览器脚本 / cURL 极速导入、RefreshToken 静默续期、跨站并发 + 同站错峰执行，以及同站多号分组管理与一键并入外部渠道。
+- **外部聚合渠道中心**：可将任意第三方中转站或官方 API 聚合进同一网关调度，支持多 Key 并发池、严格冷却与自动故障转移、路由决策透视。
+- **多账号池与出口隔离**：支持浏览器 OAuth 快速导入、每账号独立出口代理槽绑定、设备指纹隔离、自动故障转移与配额轮转；内置国内版成长任务/加油站签到与国际版每日活跃打卡。
+- **旗舰控制面板与一键智能体接入**：浅/深双主题 + 5 套强调色、实时请求旅程诊断、今日积分消耗与续航预估、多 API Key 权限分发与额度护栏、Ctrl+K 命令面板，支持一键写入 Claude Code / Codex / DeepSeek 等本机客户端配置。
+- **开箱即用与多端部署**：纯 Python 标准库零 pip 依赖，Windows 便携版自带精简运行时，同时支持 macOS / Linux、Docker / NAS（群晖 / 飞牛）一键部署及 OpenWrt 路由器 `.ipk` / `.apk` 安装包。
 
 ---
 
@@ -24,7 +25,7 @@
 
 ### 1. 本机运行
 
-- **Windows**：双击 `start-wb-proxy.bat`（静默后台运行 + 独立日志窗口）；如需前台控制台窗口，双击 `start-wb-proxy-visible.bat`。
+- **Windows**：双击 `start-wb-proxy.bat`（后台运行并打开控制台）；更新后双击 `restart-wb-proxy.bat` 一键平滑重启。
 - **macOS / Linux**：双击 `start-wb-proxy.command` 或在终端执行 `./start-wb-proxy.sh [端口]`（默认 8788，需要 Python 3.9+）。
 - **局域网共享模式**：运行 `start-wb-proxy-lan.bat`（Windows）或 `./start-wb-proxy-lan.sh`（macOS/Linux），首次启动将自动生成高强度 API Key 并在控制台打印。
 - 启动后访问：
@@ -200,6 +201,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 |---|---|---|---|
 | 聊天补全 | `POST` | `/v1/chat/completions` | 标准 OpenAI 聊天接口（支持流式 SSE 与思维链回填） |
 | 交互式响应 | `POST` | `/v1/responses` | OpenAI Responses 协议接口（Codex 专用） |
+| Anthropic 协议 | `POST` | `/v1/messages` | Anthropic Messages 协议接口（Claude Code 专用） |
 | 模型目录 | `GET` | `/v1/models` | 获取当前出口对齐的官方可用模型列表 |
 | 生图 | `POST` | `/v1/images/generations` | 文生图 / 图生图（始终可用，按媒体号池自动选出口） |
 | 生视频 | `POST` | `/v1/videos` | 异步生视频任务提交（本地并发排队与空闲调度） |
@@ -216,7 +218,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 305 个套件：228 个 Python + 77 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
+- 235 个套件：174 个 Python + 61 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - `tests/_mobile_check.py` 是独立的 Playwright 手机/桌面布局检查器（需自行安装 Playwright），按需手动运行，不在上面的套件集里。
 - `tests/_visual_recent.py` 是同一类手动检查器：用合成 fixture 起一份 1480 宽的「请求列表」，验证失败徽章点开的详情弹窗、四个过滤下拉真的把参数发到 `/usage/recent`，并把列表 / 弹窗 / 筛选条截图写到系统临时目录的 `wb-visual-recent/`。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu 上 python 3.9 与 3.12（3.9 是本项目声称的最低版本），Windows 上 python 3.12；推送 `v*` tag 时额外断言 **tag == 源码版本**（`-ci` 演练 tag 豁免）。
@@ -226,8 +228,11 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 ## 七、版本更新记录 (Changelog)
 
 本版更新与完整历史版本请查阅 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**。
-### Unreleased
+### v2.3.0
 
+- **外部中转站自动签到中心 · 同站多账号重磅升级**：支持同一中转站挂载多个独立账号并自动分组聚合展示，新增筛选条与实时搜索；极速导入支持「智能匹配 / 强制新增同站账号 / 定向更新」、浏览器 cURL (bash/cmd) 解析、连续添加小号与 `409` 身份歧义内联选择；升级 8 线程跨站并发 + 同站错峰执行引擎、修复跨日查余额误判与配置损坏保护，同站多号一键合并外部渠道多 Key 池。
+- **旗舰控制台 100x 体验打磨**：补齐浅/深双主题 4.5:1 对比度与焦点环，新增设置页草稿保护（自动刷新不冲掉未保存编辑），修正总览 TTFT 口径并优化账号表吸顶排版。
+- **后端核心可靠性与性能加固**：清理重复并发名额定义、严格执行外部渠道并发上限与冷却期、外部 SSE 改用 `read1()` 降低首字延迟与空流容错、`_perf_cache` 增加 32 项 LRU 上限。
 - **默认出口清单与独占闸门合并**：没有绑定出口、也没带 `X-Realm` / `?realm=` 的请求，默认出口原本由 `detect_model_realm` 里另一份手写的国内清单决定。那份清单与 `CN_EXCLUSIVE` 有 6 处不一致，还留着 #618 已从闸门去掉的 `minimax-` 通配，国际目录里的 `minimax-m3.1-flash` 因此默认走国内出口。现在默认出口由闸门推导（`CN_DEFAULT_ROUTE`）：`minimax-m3.1-flash` 与清单外的 `minimax-*` 改为跟随 `WB_PROXY_DEFAULT_REALM`，其余模型的默认出口与独占判定都不变。
 - **可选的请求体内存预算**（`WB_BODY_MEMORY_BUDGET_MB`，默认 `0` = 关闭）：`WB_MAX_PAYLOAD_BYTES` 只限单个请求，而读请求体发生在对话槽位之前，几个并发的大请求体合起来仍能耗尽小内存设备。开启后，正在读取与解析的请求体按声明长度（chunked 按单请求上限）合计不超过预算，超出的按到达顺序排队，最多等 `WB_CHAT_SLOT_WAIT` 秒，等不到回 503（Messages 路由为 `overloaded_error`）并断开，请求体一个字节都不读；解析完立即归还。鉴权失败的 401 与按 Content-Length 判定的 413 仍在排队之前返回。取舍：慢客户端会一直占着自己那份预算，其他请求等满后收到 503，而不是把内存耗尽。
 - **Chat Completions 流式分片少做一次 JSON 往返**：每个上游分片解析后，原本要先 `json.dumps` 再交给 `clean_chunk` 重新解析，被清洗过的分片还要再序列化一次。现在直接在已解析的对象上清洗（`clean_chunk_obj`），每帧少一次 `json.loads`，被清洗过的帧再少一次 `json.dumps`，输出逐字节不变。
