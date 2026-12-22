@@ -114,7 +114,7 @@ class CodeArtsEffortTests(unittest.TestCase):
             cleanup_orphan_tool_calls _responses_input_to_messages _has_compaction_trigger
             additional_tools_from_input responses_to_chat _anthropic_text _anthropic_tool_choice
             _anthropic_system_text anthropic_tools_to_chat anthropic_effort_from_messages
-            messages_to_chat client_facing_model strip_data_prefix clean_chunk chat_usage_chunk
+            messages_to_chat client_facing_model strip_data_prefix clean_chunk_obj clean_chunk chat_usage_chunk
             normalize_usage_cache_aliases _extract_usage _best_cached_tokens record_upstream_usage
             record_usage sum_usage COMPACTION_PROMPT COMPACTION_ITEM_TYPES _looks_like_compaction_prompt
             _new_id _encode_compaction_summary _responses_usage

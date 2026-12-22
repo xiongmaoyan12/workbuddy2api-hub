@@ -208,20 +208,20 @@ body.side-mini .side-link{height:36px}
 .main-wrap{
   flex:1;min-width:0;display:flex;flex-direction:column;
   background-image:
-    radial-gradient(ellipse 78% 320px at 50% -40px, color-mix(in srgb,var(--accent) 7%,transparent), transparent 72%),
-    radial-gradient(circle, color-mix(in srgb,var(--fg) 4.2%,transparent) 1px, transparent 1px);
+    radial-gradient(ellipse 78% 320px at 50% -40px, color-mix(in srgb,var(--accent) 5%,transparent), transparent 72%),
+    radial-gradient(circle, color-mix(in srgb,var(--fg) 2.8%,transparent) 1px, transparent 1px);
   background-size:100% 340px, 24px 24px;
   background-repeat:no-repeat, repeat;
 }
 [data-theme="dark"] .main-wrap{
   background-image:
-    radial-gradient(ellipse 80% 360px at 50% -40px, color-mix(in srgb,var(--accent) 13%,transparent), transparent 72%),
-    radial-gradient(circle, rgba(255,255,255,.04) 1px, transparent 1px);
+    radial-gradient(ellipse 80% 360px at 50% -40px, color-mix(in srgb,var(--accent) 9%,transparent), transparent 72%),
+    radial-gradient(circle, rgba(255,255,255,.026) 1px, transparent 1px);
   background-size:100% 380px, 24px 24px;
 }
 .topbar{
   height:62px;position:sticky;top:0;z-index:30;
-  background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(12px);
+  background:var(--glass-bg);backdrop-filter:blur(16px) saturate(135%);
   border-bottom:1px solid var(--line);padding:0 24px;
   display:flex;align-items:center;justify-content:space-between;gap:12px;
 }
@@ -689,32 +689,135 @@ body.side-mini .side-link{height:36px}
   .pk-card-grid{grid-template-columns:1fr 1fr}
 }
 /* 外部中转站自动签到专区 */
-.relay-sec{display:flex;flex-direction:column;gap:12px}
-.relay-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.relay-kpi{
-  padding:11px 13px;border-radius:11px;background:var(--panel2);border:1px solid var(--line);
-  display:flex;flex-direction:column;gap:3px;
+/* Relay portfolio */
+.relay-sec{container:relay / inline-size;display:flex;flex-direction:column;gap:16px}
+.relay-heading,.relay-group-head,.relay-title,.relay-kpi .k{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
 }
-.relay-kpi .k{font-size:11px;color:var(--dim)}
-.relay-kpi .v{font-size:19px;font-weight:800;letter-spacing:-.02em}
-.relay-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
-.relay-card{
-  background:var(--panel2);border:1px solid var(--line);border-radius:14px;
-  padding:14px 15px;display:flex;flex-direction:column;gap:10px;
-  transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease;
+.relay-heading h3{margin:0 0 6px;font-size:16px;letter-spacing:-.015em}
+.relay-schedule,.relay-schedule label,#btnRelaySchedule,.relay-tools,.relay-badges,.relay-actions,#relayFilters,.relay-site,.relay-msg,.rc-continue{
+  display:flex;align-items:center;flex-wrap:wrap;gap:7px;
 }
-.relay-card:hover{border-color:color-mix(in srgb,var(--accent) 40%,var(--line));box-shadow:0 6px 18px rgba(0,0,0,.06)}
-.relay-card.off{opacity:.58}
-.relay-card.done{border-color:color-mix(in srgb,var(--ok) 35%,var(--line))}
-.relay-card.err{border-color:color-mix(in srgb,var(--bad) 38%,var(--line))}
-.relay-bal-row{
-  display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;
-  padding:9px 11px;border-radius:10px;background:var(--panel);border:1px solid var(--line);
+.relay-schedule,.relay-kpi,.relay-msg,#relayResults,#rcTabPaste .muted{font-size:12px;color:var(--dim)}
+.relay-schedule .toggle{margin:0}
+#btnRelaySchedule{background:transparent;border:0;color:var(--dim);padding:3px;cursor:pointer;gap:4px;text-align:left}
+#btnRelaySchedule:hover{color:var(--accent-ink)}
+#btnRelaySchedule .ic{width:14px;height:14px}
+.relay-tools .btn{min-height:32px;padding:5px 11px;font-size:12px}
+.relay-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;background:var(--relay-head)}
+.relay-kpi{display:flex;flex-direction:column;gap:5px;padding:14px 18px;min-width:0;overflow-wrap:anywhere}
+.relay-kpi + .relay-kpi{border-left:1px solid var(--line)}
+.relay-kpi .k{font-weight:600}
+.relay-kpi .k svg{width:16px;height:16px;color:var(--dim);stroke-width:1.65;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.relay-kpi .v{font-size:clamp(20px,2.5cqi,26px);font-weight:750;color:var(--fg);line-height:1.25;letter-spacing:-.035em}
+#rkReward{color:var(--ok-ink)}
+.relay-sec progress{appearance:none;border:0;background:var(--panel3);border-radius:6px;overflow:hidden;height:5px;width:100%;margin-block:6px;color:var(--accent)}
+.relay-sec progress::-webkit-progress-bar{background:var(--panel3)}
+.relay-sec progress::-webkit-progress-value{background:var(--accent);border-radius:6px;transition:width .24s var(--ease-out)}
+.relay-sec progress::-moz-progress-bar{background:var(--accent)}
+#relayFilters{gap:10px}
+#relayFilterSeg span{font-size:11px;color:var(--dim);padding-left:2px}
+#relayFilterSeg .active span{color:var(--accent-ink)}
+#relaySearch{margin-left:auto;max-width:284px}
+.relay-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.relay-empty,.relay-group{grid-column:1/-1}
+.relay-card,.relay-group{
+  min-width:0;border-radius:15px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow-sm);
+  transition:border-color .16s,box-shadow .18s var(--ease-out);
 }
-.relay-bal{font-size:21px;font-weight:820;letter-spacing:-.025em;color:var(--fg)}
-.relay-msg{
-  font-size:11.5px;color:var(--dim);line-height:1.45;
-  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+.relay-card{display:flex;flex-direction:column;padding:16px;gap:12px;overflow-wrap:anywhere}
+.relay-group:hover,.relay-card:hover{border-color:var(--line-hover);box-shadow:var(--shadow)}
+.relay-site{flex:1 1 175px;flex-wrap:nowrap;min-width:0;gap:10px}
+.relay-site > div:last-child,.relay-identity,.relay-account-row > *{min-width:0}
+.relay-site b,.relay-site a,.relay-identity b,.relay-identity small,.relay-msg span{
+  display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.relay-site b{font-size:14.5px;letter-spacing:-.015em}
+.relay-site a,.relay-identity small{color:var(--dim);font-size:11.5px}
+.relay-site a:hover{color:var(--accent-ink)}
+.relay-badges{gap:5px}
+.relay-badges .badge{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.relay-bal{font-size:26px;font-weight:750;line-height:1.25;letter-spacing:-.035em;overflow-wrap:anywhere}
+.relay-card .relay-bal{padding:10px 12px;background:var(--relay-head);border:1px solid var(--line);border-radius:10px}
+.relay-identity b{font-size:13px}
+.relay-msg{justify-content:space-between;color:var(--dim);font-size:11.5px}
+.relay-msg span{flex:1}
+.relay-actions{gap:5px}
+.relay-card .relay-actions{margin-top:auto;border-top:1px solid var(--line);padding-top:11px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.relay-card .relay-actions .btn{padding-inline:3px}
+.relay-card .relay-actions [data-rdel]{grid-column:-2}
+.relay-card .relay-actions [data-rprov]{grid-column:span 2}
+.relay-card .relay-actions [data-rstat]:first-child{display:none}
+.relay-card .relay-actions [data-rstat]:first-child + [data-radd-account]{grid-column:span 2}
+.relay-card .relay-actions [data-rstat]:first-child ~ [data-rquick]{grid-column:1/span 2;grid-row:1}
+.relay-actions .btn{min-height:30px;font-size:12px}
+.relay-group-head{gap:14px;padding:15px 17px;background:var(--relay-head);border-radius:15px 15px 0 0}
+.relay-group-head .relay-site{flex-basis:190px}
+.relay-totals,.relay-progress{display:grid;align-content:center;gap:2px;color:var(--dim);font-size:11.5px;overflow-wrap:anywhere}
+.relay-totals b,.relay-progress b{color:var(--fg);font-size:16px;letter-spacing:-.02em}
+.relay-progress{min-width:92px}
+.relay-progress progress{margin:2px 0 0}
+.relay-account-row{
+  display:grid;align-items:center;gap:12px;min-height:66px;padding:12px 16px;border-top:1px solid var(--line);
+  grid-template-columns:minmax(112px,1.35fr) minmax(80px,.85fr) minmax(110px,1.2fr) minmax(92px,1fr) 48px 336px;
+  transition:background-color .14s ease;
+}
+.relay-account-row:hover{background:var(--surface-hover)}
+.relay-account-row:focus-within{background:var(--surface-selected)}
+.relay-account-row:last-child{border-radius:0 0 15px 15px}
+.relay-account-row .relay-bal{font-size:16px;letter-spacing:-.02em;text-align:right}
+.relay-account-row .relay-badges{align-items:flex-start;flex-direction:column;font-size:11.5px;color:var(--dim)}
+.relay-account-row .relay-actions{justify-content:flex-end;max-width:365px}
+.relay-account-row .relay-actions [data-rdel],.relay-account-row .relay-actions [data-redit]{border-color:transparent;box-shadow:none;background:transparent}
+.relay-account-row .relay-actions [data-rdel]:hover{background:var(--bad-soft)}
+.relay-account-row .btn{padding-inline:7px}
+@container relay (min-width:881px){
+  .relay-account-row .relay-actions .btn:first-child{min-width:64px}
+}
+.relay-expand{width:100%;border:0;border-top:1px solid var(--line);background:transparent;color:var(--accent-ink);cursor:pointer;padding:10px;font-weight:600;font-size:12px}
+.relay-expand:hover{background:var(--surface-hover)}
+body.dense .relay-account-row{min-height:48px;padding:7px 12px}
+body.dense .relay-card{gap:8px;padding:12px}
+body.dense .relay-group-head,body.dense .relay-kpi{padding:10px 14px}
+@container relay (max-width:880px){
+  .relay-account-row{grid-template-columns:minmax(0,1.4fr) minmax(84px,1fr) minmax(0,1fr) minmax(0,1fr) auto}
+  .relay-account-row .relay-actions{grid-column:1/-1;max-width:none}
+  .relay-group-head .relay-tools{margin-left:auto}
+}
+@container relay (max-width:740px){
+  .relay-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .relay-kpi{padding:12px}
+  .relay-kpi:nth-child(odd){border-left:0}
+  .relay-kpi:nth-child(n+3){border-top:1px solid var(--line)}
+  #relaySearch{order:-1;flex-basis:100%;max-width:none}
+  #relayFilterSeg{max-width:100%;flex-wrap:wrap}
+  #relayFilterSeg button{flex:auto;padding-inline:7px}
+}
+@container relay (max-width:580px){
+  .relay-group-head{padding:14px;gap:10px}
+  .relay-group-head .relay-site{flex-basis:100%}
+  .relay-group-head .relay-badges{width:100%}
+  .relay-account-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;padding:14px}
+  .relay-account-row .toggle{grid-column:3;grid-row:1}
+  .relay-account-row .relay-badges{grid-column:span 1;flex-direction:row}
+  .relay-account-row .relay-badges:nth-child(4){grid-column:2/-1}
+  .relay-account-row .relay-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-self:stretch}
+  .relay-actions .btn,.relay-tools .btn{min-height:38px;flex:auto}
+  .relay-tools{width:100%}
+  .relay-schedule{gap:4px}
+  .relay-kpi{font-size:11px;padding:10px}
+}
+@container relay (max-width:420px){
+  .relay-account-row{grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:12px}
+  .relay-account-row .relay-badges{gap:3px}
+  .relay-account-row .relay-badges:nth-child(4){justify-self:end}
+  .relay-account-row .btn{padding:6px 3px}
+  .relay-actions .btn,.relay-tools .btn{min-height:42px}
+  #relayFilterSeg{display:grid;grid-template-columns:repeat(2,1fr);width:100%}
+  #relayFilterSeg button{min-height:34px}
+}
+@container relay (max-width:320px){
+  .relay-card .relay-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 .relay-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
 .relay-tabs button{
@@ -731,8 +834,38 @@ body.side-mini .side-link{height:36px}
   padding:26px 18px;border-radius:12px;border:1px dashed var(--line);background:var(--panel2);
   text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;
 }
-@media (max-width:860px){
-  .relay-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+#rcTargetOrigin,#rcMatchPreview,#relayLoadError,#rcImportError{
+  padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--line));border-radius:12px;
+  background:var(--surface-selected);overflow-wrap:anywhere;
+}
+#rcMatchPreview{display:grid;gap:8px}
+#rcMatchPreview .btn{white-space:normal;justify-content:flex-start;text-align:left}
+#relayProviderDialog{padding:0;color:var(--fg);width:min(460px,calc(100% - 28px));overflow-wrap:anywhere}
+#relayProviderDialog::backdrop{background:var(--overlay);backdrop-filter:blur(4px)}
+#relayProviderDialog .field{display:grid;gap:5px;color:var(--dim);font-size:12.5px}
+#relayProviderDialog .input{color:var(--fg)}
+#relayProviderError{color:var(--bad-ink)}
+#rcImportError,#relayLoadError{color:var(--bad-ink);border-color:var(--line);background:var(--bad-soft)}
+#rcImportError{border-radius:0;max-height:120px;overflow:auto}
+#rcImportPolicy{align-self:flex-start;flex-wrap:wrap;gap:4px}
+#rcImportPolicy button{white-space:normal;padding:8px 12px}
+#rcImportPolicy span{display:inline-block;font-weight:400;font-size:11px;margin-left:4px}
+#relayDrawer .field{min-width:0;color:var(--dim);font-size:12px}
+#relayDrawer .field .input{color:var(--fg);margin-top:4px;font-size:13px;min-width:0}
+#relayDrawer .drawer-bd > *{flex-shrink:0}
+#relayDrawer .relay-tabs{flex-wrap:wrap}
+#rcPasteInput{width:100%;resize:vertical;min-height:110px}
+.rc-help summary{cursor:pointer;font-weight:600;color:var(--accent-ink);font-size:12.5px}
+.rc-help[open] summary{margin-bottom:8px}
+.rc-continue{cursor:pointer;font-size:12.5px}
+.rc-continue input{accent-color:var(--accent);margin:0}
+@media (max-width:600px){
+  #relayDrawer .drawer-bd{padding:12px}
+  #relayDrawer .ps-sec{padding:12px}
+  #relayDrawer .relay-tabs button{padding:6px 8px}
+  #relayDrawer .ps-sec > div[style*="grid-template-columns"]{grid-template-columns:1fr!important}
+  #rcImportPolicy{display:grid;width:100%}
+  #rcPasteProxy{max-width:100%}
 }
 .sortable{cursor:pointer;user-select:none}
 .sortable:hover{color:var(--accent)}
@@ -945,7 +1078,9 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
 .cmd-item small{font-size:11px;color:var(--dim)}
 
 /* Toast */
-.toast-wrap{position:fixed;right:18px;bottom:18px;z-index:100;display:flex;flex-direction:column;gap:8px;max-width:380px}
+.toast-wrap{position:fixed;right:18px;bottom:18px;z-index:100;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 36px));pointer-events:none}
+body:has(.drawer-mask:not([hidden])) .toast-wrap{bottom:76px}
+.toast-wrap .toast:nth-last-child(n+4){display:none}
 .toast{
   display:flex;align-items:flex-start;gap:9px;padding:11px 14px;border-radius:12px;
   background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(10px);
@@ -1029,6 +1164,116 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
 .jrn-item.is-retry{border-color:color-mix(in srgb,var(--warn) 50%,var(--line));background:color-mix(in srgb,var(--warn) 7%,var(--panel-2))}
 .log-req-pill{display:inline-flex;align-items:center;gap:3px;padding:0 6px;margin:0 2px;border-radius:5px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-size:11px;cursor:pointer;vertical-align:baseline}
 .log-req-pill:hover{background:var(--accent);color:#fff}
+/* === hub-polish 2026-12-22: additive quality layer. To revert, delete from this line through the end marker. === */
+/* Tokens used by the Runtime Control Plane rules above but never defined in this file */
+:root{--panel-2:var(--panel2);--ink:var(--fg);--muted:var(--dim);--line-strong:var(--line-hover)}
+/* Tertiary text reaches 4.5:1 on panel and panel2 in both themes */
+:root{--dim-light:#64708a}
+[data-theme="dark"]{--dim-light:#7d88a0}
+/* Status text: fills and borders keep the vivid hue; small status text gets 4.5:1 on light surfaces */
+:root{--ok-ink:#036b4e;--warn-ink:#a14a07;--bad-ink:#b91c1c}
+[data-theme="dark"]{--ok-ink:var(--ok);--warn-ink:var(--warn);--bad-ink:var(--bad)}
+.badge.ok,.runway-tag,.lat-pill.fast,.pm-badge.ok,.mp-chip.ok,.btn.on,.live-btn.on,.toast.ok .toast-ic{color:var(--ok-ink)}
+.badge.warn,.burn-tag,.lat-pill.mid,.pm-badge.warn,.btn.warn-pill,.cp-pill.is-stale,.toast.warn .toast-ic,.log-line.lvl-WARN,.log-line.lvl-WARNING{color:var(--warn-ink)}
+.badge.bad,.lat-pill.slow,.pm-badge.bad,.mp-chip.bad,.btn.danger,.cp-pill.is-err,.cp-fresh-err,.inc-pill .inc-cnt,.toast.bad .toast-ic,.log-line.lvl-ERROR{color:var(--bad-ink)}
+/* White on accent fills: every dark-mode accent is light, so white text and the toggle thumb lose contrast */
+.log-req-pill:hover{color:var(--accent-fg)}
+[data-theme="dark"] .toggle:checked::after{background:var(--accent-fg)}
+/* Hard-coded shadows replaced with the theme's shadow tokens */
+.relay-card:hover{box-shadow:var(--shadow)}
+.relay-tabs button.active{box-shadow:var(--shadow-sm)}
+.cp-fresh-pop{box-shadow:var(--shadow-md)}
+/* Dark mode: active segments and tabs sat darker than their track and read as pressed in */
+[data-theme="dark"] .seg button.active,
+[data-theme="dark"] .relay-tabs button.active{background:var(--panel3);box-shadow:inset 0 1px 0 rgba(255,255,255,.065),var(--shadow-sm)}
+[data-theme="dark"] .tb-group .btn:hover:not(:disabled),
+[data-theme="dark"] .cp-pill:hover{background:var(--panel3)}
+/* Keyboard focus ring for every control. :where() adds no specificity, so the existing .x:focus-visible rules still win */
+:where(button,a[href],summary,[role="button"],[tabindex]:not([tabindex="-1"]),input[type="checkbox"],input[type="radio"],input[type="range"]):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Inside tight segmented tracks the ring is drawn inset so it does not overlap the neighbors */
+.seg button:focus-visible,.relay-tabs button:focus-visible,.tb-group .btn:focus-visible{outline-offset:-2px}
+/* Smallest class-based labels: 10-10.5px up to 11px */
+.nav-count,.kbd,.url-pill .url-tag,.budget-btn,.budget-meta,.tok-comp-item .k,.tok-comp-item .p,.inc-pill .inc-cnt,.trace-kv .k,.lat-pill{font-size:11px}
+/* Placeholders use the tertiary text color */
+::placeholder{color:var(--dim-light);opacity:1}
+/* Reduced motion also stops the topology dash flow, the drawer slide and hover lifts */
+@media (prefers-reduced-motion:reduce){
+  .topo-flow,.drawer{animation:none!important}
+  .realm-card:hover,.prov-card:hover,.hm-cell:hover,.brand-mark:hover{transform:none}
+}
+/* === /hub-polish 2026-12-22 === */
+
+/* Shared surfaces and interaction states */
+:root{
+  --dim-light:#5f6a81;
+  --surface-hover:color-mix(in srgb,var(--accent) 4%,var(--panel));
+  --surface-selected:color-mix(in srgb,var(--accent) 8%,var(--panel));
+  --relay-head:color-mix(in srgb,var(--panel2) 64%,var(--panel));
+  --glass-bg:color-mix(in srgb,var(--panel) 87%,transparent);
+  --edge-light:rgba(255,255,255,.76);
+  --accent-ink:color-mix(in srgb,var(--accent) 66%,var(--fg));
+  --shadow-sm:0 1px 2px rgba(15,23,42,.045),0 2px 6px -4px rgba(15,23,42,.1);
+  --shadow:0 2px 5px rgba(15,23,42,.04),0 12px 28px -12px rgba(15,23,42,.15);
+  --ease-out:cubic-bezier(.22,1,.36,1);
+}
+[data-theme="dark"]{
+  --dim-light:#8995ae;
+  --surface-hover:color-mix(in srgb,var(--accent) 7%,var(--panel));
+  --surface-selected:color-mix(in srgb,var(--accent) 11%,var(--panel));
+  --glass-bg:color-mix(in srgb,var(--panel) 90%,transparent);
+  --edge-light:rgba(255,255,255,.065);
+  --shadow-sm:0 2px 5px rgba(0,0,0,.26),0 1px 1px rgba(0,0,0,.3);
+  --shadow:0 10px 26px -8px rgba(0,0,0,.48),0 2px 4px rgba(0,0,0,.22);
+}
+[data-theme="light"][data-accent="amber"]{--accent:#a94f08;--accent-end:#b74a0b}
+[data-theme="light"][data-accent="emerald"]{--accent:#047655;--accent-end:#08756e}
+[data-theme="light"][data-accent="violet"]{--accent-end:#b32478}
+.topbar{box-shadow:inset 0 1px 0 var(--edge-light),0 2px 8px rgba(0,0,0,.025)}
+.panel,.task-card,.prov-card,.realm-card,.drawer{box-shadow:inset 0 1px 0 var(--edge-light),var(--shadow-sm)}
+.drawer{box-shadow:inset 1px 0 0 var(--edge-light),var(--shadow-md);animation-duration:.24s;animation-timing-function:var(--ease-out)}
+.drawer-hd,.drawer-ft{background:var(--relay-head)}
+.badge.accent,.nav-btn.active,.nav-btn.active .nav-count,.cmd-item.sel,.cmd-item:hover,.url-pill .url-tag{color:var(--accent-ink)}
+.seg button.active,.relay-tabs button.active{font-weight:700}
+.btn:where(:not(.primary,.danger,.on)):hover:not(:disabled){background:var(--surface-hover)}
+.btn.primary:hover:not(:disabled){background:linear-gradient(135deg,var(--accent),var(--accent-end));filter:brightness(1.025)}
+.input:focus-visible,.select:focus-visible,.textarea:focus-visible,.smart-input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#heroTotalAvail{font-size:clamp(30px,3vw,38px);font-weight:780;line-height:1.15;letter-spacing:-.045em;padding-block:5px}
+body.dense #heroTotalAvail{font-size:30px}
+#view-accounts .table-scroll{overflow:auto;max-height:clamp(320px,calc(100dvh - 235px),1100px);scroll-padding-top:40px}
+#view-accounts table{border-collapse:separate;border-spacing:0}
+#view-accounts th{position:sticky;top:0;z-index:1;box-shadow:0 1px 0 var(--line)}
+#view-accounts td{height:60px}
+body.dense #view-accounts td{height:46px;padding-block:6px}
+#view-accounts :is(th,td):is(:nth-child(5),:nth-child(6)){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#view-accounts td .meter{margin-inline-start:auto!important}
+#view-accounts tr:hover td{background:var(--surface-hover)}
+#view-accounts tr:has(:checked) td{background:var(--surface-selected)}
+#provGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+#provGrid .prov-card{min-width:0}
+#provGrid .prov-card.off{opacity:1;background:var(--relay-head)}
+#provGrid .prov-models .badge{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media (max-width:1100px){
+  .topbar{height:auto;min-height:62px;flex-wrap:wrap;padding:10px 16px}
+  .top-right{flex-wrap:wrap;flex:1 1 auto;justify-content:flex-end}
+}
+@media (max-width:600px){
+  .topbar{display:grid;grid-template-columns:minmax(0,1fr) 34px 34px;gap:7px;padding:8px 12px}
+  .top-right{display:contents}
+  #cpTopBar{grid-column:2/4;grid-row:1;justify-self:end;width:max-content;max-width:48vw}
+  #btnCpRev{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #globalRealmSeg{grid-column:1;min-width:0;justify-content:space-between}
+  #globalRealmSeg button{flex:1;padding-inline:4px}
+  .content{padding-inline:12px}
+  .relay-sec{padding:12px}
+  #acctStatusSeg,.tb-group,.top-right .seg{flex-wrap:wrap;max-width:100%}
+  #view-tasks .tasks-grid{grid-template-columns:minmax(0,1fr)}
+  .task-card{min-width:0;padding:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .btn:active:not(:disabled),.swatch:hover{transform:none}
+  .spot-card::after{display:none}
+}
 </style>
 </head>
 <body>
@@ -1180,7 +1425,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
             </div>
             <div class="gw-cell">
               <div class="k"><span>全部可用总积分</span><span class="badge accent" id="heroTotalAccts">— 账号</span></div>
-              <div class="v num" style="font-size:24px;letter-spacing:-.025em" id="heroTotalAvail">—</div>
+              <div class="v num" id="heroTotalAvail">—</div>
               <div class="burn-line">
                 <span class="burn-tag num" id="heroTodayBurn">今日消耗 — 积分</span>
                 <span class="runway-tag num" id="heroRunway">续航计算中</span>
@@ -1521,37 +1766,61 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
 
         <!-- 外部中转站自动签到中心（Sub2API / New API / One API / Veloera） -->
         <div class="panel panel-pad relay-sec" id="relayCheckinPanel">
-          <div class="sec-head" style="margin:0;align-items:flex-start">
+          <div class="relay-heading">
             <div>
               <h3>外部中转站自动签到中心</h3>
-              <div class="hint">统一托管 Sub2API / New API / Veloera 每日签到与余额监控，支持浏览器一键提取 Token、RefreshToken 静默续期与 12:00 周期刷新</div>
+              <div class="relay-schedule">
+                <label><input type="checkbox" class="toggle" id="swRelayAuto" checked>自动调度</label>
+                <div id="rkSchedule" class="num">—</div>
+                <button type="button" id="btnRelaySchedule" title="编辑自动签到整点（北京时间）" aria-label="编辑自动签到整点（北京时间）">
+                  UTC+8 · 排程
+                  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+              </div>
             </div>
-            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);padding:4px 9px;border-radius:9px;background:var(--panel2);border:1px solid var(--line)" title="开启后后台调度器将在设定整点自动为到期站点签到">
-                <span>自动调度</span>
-                <input type="checkbox" class="toggle" id="swRelayAuto" checked>
-              </label>
-              <button type="button" class="btn sm" id="btnRelaySchedule" title="修改外部中转站自动签到整点">排程整点</button>
+            <div class="relay-tools">
               <button type="button" class="btn sm" id="btnRelayBatchAdd">批量贴网址</button>
-              <button type="button" class="btn sm" id="btnRelayQuickImport">脚本极速导入</button>
+              <button type="button" class="btn sm" id="btnRelayQuickImport">极速导入</button>
               <button type="button" class="btn sm" id="btnRelayAdd">+ 添加站点</button>
               <button type="button" class="btn sm" id="btnRelayRefreshAll">刷新余额</button>
               <button type="button" class="btn sm primary" id="btnRelayRunAll">一键全站签到</button>
             </div>
           </div>
-
           <div class="relay-kpis">
-            <div class="relay-kpi"><div class="k">今日已签 / 就绪</div><div class="v num" id="rkChecked">0 / 0</div></div>
-            <div class="relay-kpi"><div class="k">今日累计领取</div><div class="v num" id="rkReward" style="color:var(--ok)">$0.00</div></div>
-            <div class="relay-kpi"><div class="k">全站总余额</div><div class="v num" id="rkBalance">—</div></div>
-            <div class="relay-kpi"><div class="k">自动签到整点 (UTC+8)</div><div class="v num" id="rkSchedule" style="font-size:14px">00 / 09 / 12 / 21</div></div>
-          </div>
-
-          <div class="relay-grid" id="relayCheckinGrid">
-            <div class="relay-empty" style="grid-column:1/-1">
-              <div style="font-weight:700;font-size:14px">尚未添加外部中转站</div>
-              <div class="muted" style="font-size:12px">支持任意 Sub2API / New API / One API / Veloera 中转站：可批量粘贴多个网址自动识别，或用脚本 10 秒导入 Token。</div>
+            <div class="relay-kpi">
+              <div class="k">本轮已签 / 就绪<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></div>
+              <div class="v num" id="rkChecked">—</div>
+              <progress id="rkProgress" max="1" value="0" aria-label="本轮签到完成率"></progress>
             </div>
+            <div class="relay-kpi">
+              <div class="k">美元总余额<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M4 7 16 3v3m5 5h-5a2 2 0 0 0 0 4h5"/></svg></div>
+              <div class="v num" id="rkBalance">—</div>
+              <span id="rkNonUsd">—</span>
+            </div>
+            <div class="relay-kpi">
+              <div class="k">今日美元奖励<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8c-1-7-8-6-6-2q1 2 6 2c1-7 8-6 6-2q-1 2-6 2"/></svg></div>
+              <div class="v num" id="rkReward">—</div>
+              <span>按北京时间统计</span>
+            </div>
+            <div class="relay-kpi">
+              <div class="k">托管账号<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg></div>
+              <div class="v num" id="rkManaged">—</div>
+              <span id="rkSites">—</span>
+            </div>
+          </div>
+          <div id="relayFilters">
+            <div class="seg" id="relayFilterSeg" role="group" aria-label="筛选中转站">
+              <button type="button" data-rfilter="all" class="active" aria-pressed="true">全部 <span class="num"></span></button>
+              <button type="button" data-rfilter="pending" aria-pressed="false">待签到 <span class="num"></span></button>
+              <button type="button" data-rfilter="auth" aria-pressed="false">凭据异常 <span class="num"></span></button>
+              <button type="button" data-rfilter="multi" aria-pressed="false">多号站点 <span class="num"></span></button>
+            </div>
+            <span class="muted num" id="relayResults" role="status"></span>
+            <input type="search" class="input search" id="relaySearch" placeholder="搜索站名、域名、别名或 UID" aria-label="搜索中转站或账号">
+          </div>
+          <div id="relayLoadError" role="alert" hidden></div>
+          <div class="relay-grid" id="relayCheckinGrid">
+            <div class="relay-empty" role="status">正在加载托管账号…</div>
           </div>
         </div>
 
@@ -1645,6 +1914,10 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           <div class="contract-list" id="rcContractsList" hidden></div>
         </div>
 
+        <div class="filterbar">
+          <input class="input search" type="search" id="provSearch" aria-label="筛选渠道" placeholder="搜索渠道、前缀或模型">
+          <span class="muted num" id="provCount" role="status"></span>
+        </div>
         <div class="prov-grid" id="provGrid">
           <div class="panel panel-pad empty">正在加载聚合渠道…</div>
         </div>
@@ -1748,6 +2021,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
               <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
                 <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer" title="开启后调用 /v1 接口时客户端密钥可随便填，仅建议本机自用"><input type="checkbox" class="toggle" id="swAuthDisabled"> 免 Key 直连（任意密钥放行）</label>
                 <button type="button" class="btn sm" id="btnNewKey">+ 新增 Key</button>
+              <span id="keysDirty" class="badge warn" role="status" hidden>有未保存的修改</span>
                 <button type="button" class="btn primary sm" id="btnSaveKeys">保存 Key 变更</button>
               </div>
             </div>
@@ -1796,6 +2070,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
               </div>
               <div style="display:flex;gap:8px">
                 <button type="button" class="btn sm" id="btnNewAlias">+ 新增别名</button>
+              <span id="aliasesDirty" class="badge warn" role="status" hidden>有未保存的修改</span>
                 <button type="button" class="btn primary sm" id="btnSaveAliases">保存别名</button>
               </div>
             </div>
@@ -2059,7 +2334,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         </div>
         <div class="risk-confirm-box" id="pvRiskConfirmBox" hidden>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-            <strong style="color:var(--warn)">高风险变更需要确认（HTTP 428）</strong>
+            <strong style="color:var(--warn-ink)">高风险变更需要确认（HTTP 428）</strong>
             <button type="button" class="btn sm" id="btnDismissRiskConfirm">取消</button>
           </div>
           <div id="pvRiskSummary" class="muted"></div>
@@ -2204,7 +2479,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         <div class="doc-acts" id="trDocActions"></div>
       </div>
       <div class="trace-card" id="trErrCard" hidden style="border-color:color-mix(in srgb,var(--bad) 38%,var(--line))">
-        <div class="trace-card-hd"><span style="color:var(--bad)">错误详情</span><button type="button" class="btn sm" id="btnCopyTrErr">复制错误</button></div>
+        <div class="trace-card-hd"><span style="color:var(--bad-ink)">错误详情</span><button type="button" class="btn sm" id="btnCopyTrErr">复制错误</button></div>
         <pre class="log-box" id="trErrMsg" style="margin:0;white-space:pre-wrap;word-break:break-word;max-height:200px"></pre>
       </div>
     </div>
@@ -2242,11 +2517,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           <ul id="revRestoreList"></ul>
         </div>
         <div class="rbk-group">
-          <h5 style="color:var(--ok)">将保留当前值（密钥与认证绝不从快照覆写）</h5>
+          <h5 style="color:var(--ok-ink)">将保留当前值（密钥与认证绝不从快照覆写）</h5>
           <ul id="revKeepList"></ul>
         </div>
         <div class="rbk-group" id="revReentryGroup" hidden>
-          <h5 style="color:var(--bad)">恢复后需手动补录的密钥</h5>
+          <h5 style="color:var(--bad-ink)">恢复后需手动补录的密钥</h5>
           <ul id="revReentryList"></ul>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px">
@@ -2262,6 +2537,27 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   </div>
 </div>
 
+<dialog class="modal" id="relayProviderDialog" aria-labelledby="relayProviderTitle">
+  <form id="relayProviderForm" autocomplete="off">
+    <div class="modal-hd"><h3 id="relayProviderTitle">接入聚合渠道</h3></div>
+    <div class="modal-bd">
+      <b id="relayProviderAccount"></b>
+      <label class="field">账号 API Key
+        <input class="input mono" type="password" id="relayProviderKey" placeholder="可留空，稍后在渠道中补填">
+      </label>
+      <label class="field">新渠道前缀
+        <input class="input mono" id="relayProviderPrefix" placeholder="留空自动生成">
+      </label>
+      <span class="muted">已有相同 API 地址时，合并到现有渠道并沿用原前缀。</span>
+      <div id="relayProviderError" role="alert" hidden></div>
+    </div>
+    <div class="modal-ft">
+      <button class="btn" type="button" id="btnCancelRelayProvider">取消</button>
+      <button class="btn primary" type="submit" id="btnSaveRelayProvider">确认接入</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- 抽屉：外部中转站自动签到配置 & 极速导入 -->
 <div class="drawer-mask" id="relayDrawer" hidden>
   <div class="drawer wide-studio" role="dialog" aria-modal="true" aria-label="中转站签到配置">
@@ -2273,20 +2569,29 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         </div>
         <div class="muted" style="font-size:11.5px;margin-top:2px">凭据仅保存在本机受保护的 accounts/relay-checkins.json，前端脱敏回显、永不上传 GitHub</div>
       </div>
-      <button type="button" class="btn sm" id="btnCloseRelayDrawer">×</button>
+      <button type="button" class="btn sm" id="btnCloseRelayDrawer" aria-label="关闭中转站配置">×</button>
     </div>
     <div class="drawer-bd" style="gap:14px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <div class="relay-tabs" id="rcModeTabs">
-          <button type="button" data-rctab="paste" class="active">⚡ 脚本极速导入（推荐）</button>
-          <button type="button" data-rctab="batch">📋 批量贴网址探测</button>
-          <button type="button" data-rctab="form">🛠 单站配置</button>
+        <div class="relay-tabs" id="rcModeTabs" role="group" aria-label="配置方式">
+          <button type="button" data-rctab="paste" class="active">极速导入</button>
+          <button type="button" data-rctab="batch">批量贴网址</button>
+          <button type="button" data-rctab="form">单站配置</button>
         </div>
-        <span class="muted" style="font-size:11.5px">同站点可建多条记录支持多账号</span>
       </div>
+      <div id="rcTargetOrigin" role="status" hidden></div>
 
       <!-- 模式 1：浏览器一键脚本提取并粘贴 -->
       <div id="rcTabPaste" style="display:flex;flex-direction:column;gap:12px">
+        <div id="rcImportPolicy" class="seg" role="group" aria-label="导入策略">
+          <button type="button" data-rpolicy="smart" class="active" aria-pressed="true">智能匹配 <span>同号更新 / 新号新增</span></button>
+          <button type="button" data-rpolicy="add_new" aria-pressed="false">强制新增同站账号</button>
+        </div>
+        <label class="field">账号别名（可选）
+          <input class="input" id="rcPasteAccountName" maxlength="40" placeholder="主号 / 备用号 B">
+        </label>
+        <details class="rc-help">
+          <summary>查看导入格式与操作说明</summary>
         <div class="ps-sec">
           <div class="ps-sec-hd">
             <h4>第 1 步：获取站点凭据（Token 站用脚本 / HttpOnly Cookie 站直接复制 cURL）</h4>
@@ -2297,11 +2602,12 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
             <div>• <b>Cookie 站（HttpOnly 会话控制台，如 <code>/api/me + /api/checkin</code>）</b>：登录后按 <kbd>F12</kbd> → <b>网络（Network）</b> → 刷新页面 → 右键任意 <code>me</code> / <code>self</code> 请求选 <b>「复制 → 以 cURL (bash / cmd) 格式复制」</b>，直接贴到下面即可！</div>
           </div>
           <div class="relay-code-box" id="rcSnippetBox"></div>
-        </div>
-
+          </div>
+        </details>
         <div class="ps-sec">
           <div class="ps-sec-hd">
-            <h4>第 2 步：粘贴提取的 JSON 或 浏览器复制的 cURL 命令</h4>
+            <label for="rcPasteInput"><b>导入内容</b></label>
+            <span class="muted">JSON 可含 user_id、username、email</span>
           </div>
           <textarea class="input mono" id="rcPasteInput" rows="5" placeholder='支持粘贴：① 控制台脚本 JSON；② 浏览器 F12 网络页「复制为 cURL (bash/cmd)」；③ 网址 + Token / Cookie'></textarea>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -2310,9 +2616,10 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
               <option value="system">跟随本机系统代理（推荐）</option>
               <option value="direct">直连（不走代理）</option>
             </select>
-            <span class="muted" style="font-size:11.5px">若已添加过同域名站点，将自动无缝更新它的 Token 而不覆盖备注</span>
           </div>
+          <label class="rc-continue"><input type="checkbox" id="rcContinue">完成后继续添加同站账号</label>
         </div>
+        <div id="rcMatchPreview" tabindex="-1" role="region" aria-label="选择导入目标" hidden></div>
       </div>
 
       <!-- 模式 2：批量粘贴多个中转站网址自动探测 -->
@@ -2357,6 +2664,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
             <label class="field"><span>站点网址 / 签到页 URL</span><input type="text" class="input mono" id="rcUrl" placeholder="https://your-relay.example.com/redeem"></label>
             <label class="field"><span>站点名称</span><input type="text" class="input" id="rcName" placeholder="自动识别或手动命名"></label>
           </div>
+          <label class="field">账号别名（可选）<input class="input" id="rcAccountName" maxlength="40" placeholder="主号 / 备用号 B"></label>
           <div id="rcDetectHint" class="muted" style="font-size:11.5px;display:none"></div>
           <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px">
             <label class="field"><span>签到协议适配器</span>
@@ -2441,6 +2749,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         </div>
       </div>
     </div>
+    <div id="rcImportError" role="alert" hidden></div>
     <div class="drawer-ft">
       <button type="button" class="btn" id="btnCancelRelayDrawer">取消</button>
       <button type="button" class="btn primary" id="btnRelayDoPaste">智能识别并导入</button>
@@ -2566,7 +2875,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       <div class="sb-grid">
         <div class="sb-kpi">
           <span class="k">预计可省积分（按当前窗口折算）</span>
-          <span class="v num" style="color:var(--ok)" id="sbSaveCred">—</span>
+          <span class="v num" style="color:var(--ok-ink)" id="sbSaveCred">—</span>
           <span class="s" id="sbSaveMeta">请选择来源与目标模型</span>
         </div>
         <div class="sb-kpi">
@@ -2645,7 +2954,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     <div class="modal-bd">
       <div class="muted" style="font-size:12.5px">当前网关已开启面板密码保护，请输入密码继续。</div>
       <div class="field"><label for="gatePwd">面板密码</label><input type="password" class="input" id="gatePwd" placeholder="输入面板密码"></div>
-      <div id="gateErr" style="color:var(--bad);font-size:12px" hidden></div>
+      <div id="gateErr" style="color:var(--bad-ink);font-size:12px" hidden></div>
     </div>
     <div class="modal-ft">
       <button type="button" class="btn primary" id="btnGateLogin" style="width:100%">登录控制台</button>
@@ -2653,7 +2962,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
   </div>
 </div>
 
-<div class="toast-wrap" id="toastWrap"></div>
+<div class="toast-wrap" id="toastWrap" role="status" aria-live="polite"></div>
 
 <script>
 (function(){
@@ -2732,10 +3041,14 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     historyRows: [],
     relayData: null,
     relayMode: 'paste',
+    relayFilter: 'all',
+    relayExpanded: new Set(),
+    relayBusyIds: new Set(),
+    relayContext: null,
     providers: [],
     provTestMap: {},
     qoderStatus: null,
-    editProvIdx: -1,
+    editProvId: null,
     showAllPresets: false,
     pgMessages: [],
     pgAbort: null,
@@ -2745,6 +3058,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     keyRows: [],
     deletedKeyIds: [],
     aliasRows: [],
+    settingsDirty: { keys: false, aliases: false },
+    settingsVersion: { keys: 0, aliases: 0 },
     agentsData: null,
     activeTrace: null,
     oauthState: '',
@@ -2835,7 +3150,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     const res = await fetch(url, {cache: 'no-store', headers: authHeaders()});
     if(res.status === 401){ showGate(); throw new Error('需要登录面板'); }
     const data = await res.json().catch(() => ({}));
-    if(!res.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+    if(!res.ok){
+      const err = new Error(data.error?.message || ('HTTP ' + res.status));
+      err.code = data.error?.code;
+      throw err;
+    }
     return data;
   }
 
@@ -3110,10 +3429,13 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
 
       if(settings.status === 'fulfilled'){
         STATE.settings = settings.value;
-        STATE.keyRows = (settings.value.api_keys || []).map(k => Object.assign({}, k, {key: ''}));
-        STATE.deletedKeyIds = [];
-        const ma = (settings.value && settings.value.model_aliases && typeof settings.value.model_aliases === 'object') ? settings.value.model_aliases : {};
-        STATE.aliasRows = Object.entries(ma).map(([from, to]) => ({from: String(from), to: String(to || '')}));
+        if(!STATE.settingsDirty.keys && !$('keysList').contains(document.activeElement)){
+          STATE.keyRows = (settings.value.api_keys || []).map(k => ({...k, key:''}));
+          STATE.deletedKeyIds = [];
+        }
+        if(!STATE.settingsDirty.aliases && !$('aliasesList').contains(document.activeElement)){
+          STATE.aliasRows = Object.entries(settings.value.model_aliases || {}).map(([from, to]) => ({from, to:String(to || '')}));
+        }
         markFresh('settings', true);
       } else markFresh('settings', false, settings.reason && settings.reason.message);
 
@@ -3159,6 +3481,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       $('kpiCredits').textContent = '—';
       $('kpiCostSub').textContent = 'CodeArts 独立账本，请查看上方余额卡片';
       $('kpiTtft').textContent = '—';
+      $('kpiTtftUnit').textContent = '';
       $('kpiSpeedSub').textContent = '—';
       $('kpiSuccess').textContent = '—';
       $('trendWrap').innerHTML = '<span class="muted" style="font-size:12px">CodeArts 视图暂不绘制 WorkBuddy 趋势</span>';
@@ -3231,7 +3554,15 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     ]);
     if(tasks.status === 'fulfilled') STATE.tasksData = tasks.value;
     if(hist.status === 'fulfilled') STATE.historyRows = hist.value.rows || [];
-    if(relay.status === 'fulfilled') STATE.relayData = relay.value;
+    if(relay.status === 'fulfilled'){
+      applyRelayResponse(relay.value);
+      if(STATE.relayContext && !$('btnRelayDoPaste').disabled) syncRelayPolicy();
+    }
+    else {
+      const box = $('relayLoadError');
+      box.hidden = false;
+      box.textContent = relayErrorMessage(relay.reason) + (STATE.relayData ? ' · 正在显示上次同步的数据' : '');
+    }
     renderTasks();
   }
 
@@ -3604,7 +3935,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const share = sumCred > 0 && x.cred > 0 ? (' <span class="muted">(' + Math.round((x.cred / sumCred) * 100) + '%)</span>') : '';
       const credHtml = x.cred > 0
         ? ('<b>' + fmtCred(x.cred) + '</b> 积分' + share + ' · ' + fmt(x.req) + ' 次')
-        : ('<span style="color:var(--ok)">免费</span> · <b>' + fmt(x.req) + '</b> 次');
+        : ('<span style="color:var(--ok-ink)">免费</span> · <b>' + fmt(x.req) + '</b> 次');
       const clickAttr = x.keyId ? (' data-open-key="' + esc(x.keyId) + '" style="cursor:pointer" title="点击打开该 Key 责任账本"')
         : (x.acctUid ? (' data-open-acct="' + esc(x.acctUid) + '" style="cursor:pointer" title="点击打开该账号深度透视"') : '');
       return '<div class="tm-row"' + clickAttr + '>' +
@@ -3800,7 +4131,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     $('adRemain').innerHTML = (rem != null ? fmtCred(rem) : '—') + (sz ? ' <small class="muted" style="font-size:13px;font-weight:500">/ ' + fmtCred(sz) + '</small>' : '');
     $('adQuotaPct').textContent = sz ? ('剩余 ' + pct + '%') : '—';
     const td = todayAcctStat(a.uid);
-    $('adTodayBurn').innerHTML = '今日消耗 <b style="color:' + (td.credit > 0 ? 'var(--warn)' : 'var(--fg)') + '">' + fmtCred(td.credit) + '</b> 积分 · ' + fmt(td.requests) + ' 次';
+    $('adTodayBurn').innerHTML = '今日消耗 <b style="color:' + (td.credit > 0 ? 'var(--warn-ink)' : 'var(--fg)') + '">' + fmtCred(td.credit) + '</b> 积分 · ' + fmt(td.requests) + ' 次';
     $('adMeterBar').style.width = pct + '%';
     $('adMeterBar').style.background = r === 'cn' ? 'var(--warn)' : 'var(--accent)';
 
@@ -3830,7 +4161,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         const w = Math.max(6, Math.round(((mEntries[0].cred > 0 ? x.cred : x.req) / maxM) * 100));
         return '<div class="tm-row">' +
           '<div class="tm-meta"><span class="tm-name">' + esc(x.name) + '</span>' +
-          '<span class="num muted">' + (x.cred > 0 ? ('<b>' + fmtCred(x.cred) + '</b> 积分 · ') : '<span style="color:var(--ok)">免费</span> · ') + fmt(x.req) + ' 次</span></div>' +
+          '<span class="num muted">' + (x.cred > 0 ? ('<b>' + fmtCred(x.cred) + '</b> 积分 · ') : '<span style="color:var(--ok-ink)">免费</span> · ') + fmt(x.req) + ' 次</span></div>' +
           '<div class="tm-bar"><span style="width:' + w + '%"></span></div></div>';
       }).join('');
     }
@@ -4347,13 +4678,13 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     const spdVal = (p.tokens_per_sec && p.tokens_per_sec.avg != null) ? Number(p.tokens_per_sec.avg).toFixed(1)
       : (u.speed_avg != null ? Number(u.speed_avg).toFixed(1) : null);
     $('kpiTtft').textContent = ttftVal != null ? fmt(ttftVal) : '—';
-    $('kpiTtftUnit').textContent = ttftVal != null ? 'ms P50' : '';
+    $('kpiTtftUnit').textContent = ttftVal == null ? '' : (p.ttft_ms?.p50 != null ? 'ms P50' : 'ms 平均');
     $('kpiSpeedSub').textContent = spdVal != null ? ('平均输出 ' + spdVal + ' tok/s') : '暂无生成速率样本';
 
     const rate = p.success_rate_pct != null ? (p.success_rate_pct + '%') : '—';
     const cacheAvg = (p.cache_hit_pct && p.cache_hit_pct.avg != null) ? Math.round(p.cache_hit_pct.avg)
       : (u.cache_hit_pct != null ? Math.round(u.cache_hit_pct) : null);
-    $('kpiSuccess').innerHTML = '<span style="color:' + (p.errors ? 'var(--warn)' : 'var(--ok)') + '">' + esc(rate) + '</span>' +
+    $('kpiSuccess').innerHTML = '<span style="color:' + (p.errors ? 'var(--warn-ink)' : 'var(--ok-ink)') + '">' + esc(rate) + '</span>' +
       (cacheAvg != null ? ' <small style="font-size:11.5px">缓存 ' + cacheAvg + '%</small>' : '');
     $('kpiSuccessSub').textContent = p.sampled != null ? ('基于 ' + fmt(p.sampled) + ' 条性能样本') : '暂无性能样本';
 
@@ -4464,7 +4795,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const checked = STATE.pickedUids.has(String(a.uid || '')) ? ' checked' : '';
       const td = isCa ? {credit: 0, requests: 0} : todayAcctStat(a.uid);
       const tdHtml = isCa ? '<span class="muted">—</span>'
-        : ('<div class="num"><b style="color:' + (td.credit > 0 ? 'var(--warn)' : 'var(--dim)') + '">' + fmtCred(td.credit) + '</b></div>' +
+        : ('<div class="num"><b style="color:' + (td.credit > 0 ? 'var(--warn-ink)' : 'var(--dim)') + '">' + fmtCred(td.credit) + '</b></div>' +
            '<div class="muted num" style="font-size:10.5px">' + (td.requests ? (fmt(td.requests) + ' 次请求') : '今日未调用') + '</div>');
       const actions = isCa
         ? '<span class="muted" style="font-size:11.5px">由 CodeArts 自动维护</span>'
@@ -4520,7 +4851,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     }));
     const rlHist = ((STATE.relayData && STATE.relayData.history) || []).map(h => ({
       ts: String(h.ts || '').replace('T', ' ').slice(0, 19),
-      actor: h.site_name || h.site_id || '—',
+      actor: [h.site_name, h.account_name || h.site_id].filter(Boolean).join(' · ') || '—',
       task: h.action === 'status' ? 'relay_status' : 'relay_checkin',
       msg: h.message || (h.ok ? '成功' : '失败'),
     }));
@@ -4544,8 +4875,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     const d = Math.floor(sec / 86400);
     const h = Math.floor((sec % 86400) / 3600);
     if(d >= 1) return 'Token 余 ' + d + '天' + (h ? (h + '时') : '');
-    const m = Math.max(1, Math.floor((sec % 3600) / 60));
-    return h >= 1 ? ('Token 余 ' + h + '时' + m + '分') : ('Token 余 ' + m + '分');
+    const m = Math.floor((sec % 3600) / 60);
+    return h >= 1 ? ('Token 余 ' + h + '时' + (m ? m + '分' : '')) : ('Token 余 ' + Math.max(1,m) + '分');
   }
 
   function fmtTsShort(ts){
@@ -4557,140 +4888,381 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     } catch(e){ return ''; }
   }
 
-  function renderRelayCheckins(){
-    const data = STATE.relayData || {};
-    const sum = data.summary || {};
-    const cfg = data.config || {};
-    const sites = Array.isArray(data.sites) ? data.sites : [];
+  function relayErrorMessage(err){
+    const messages = {
+      identity_mismatch: '凭据与目标账号不符，请核对账号或作为新账号添加。',
+      origin_mismatch: '站点地址不匹配，请核对协议、域名和端口。',
+      revision_conflict: '账号配置已变化，请刷新并重新打开该账号。',
+      relay_config_corrupt: '中转站配置文件损坏，已停止写入。请修复或恢复备份后刷新。',
+    };
+    return Object.hasOwn(messages, err.code) ? messages[err.code] : (err.message || '中转站暂时无法访问，请稍后重试。');
+  }
 
-    if($('swRelayAuto')) $('swRelayAuto').checked = cfg.auto_enabled !== false;
-    if($('rkChecked')) $('rkChecked').textContent = (sum.checked_in_today || 0) + ' / ' + (sum.ready || 0);
-    if($('rkReward')) $('rkReward').textContent = '+$' + Number(sum.today_reward_total || 0).toFixed(2);
-    if($('rkBalance')) $('rkBalance').textContent = (sum.total_balance != null) ? ('$' + Number(sum.total_balance).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})) : '—';
-    const hrs = Array.isArray(cfg.schedule_hours) && cfg.schedule_hours.length ? cfg.schedule_hours : [0, 9, 12, 21];
-    if($('rkSchedule')) $('rkSchedule').textContent = hrs.map(h => String(h).padStart(2, '0') + ':00').join(' / ');
-
-    const grid = $('relayCheckinGrid');
-    if(!grid) return;
-    if(!sites.length){
-      grid.innerHTML = '<div class="relay-empty" style="grid-column:1/-1">' +
-        '<div style="font-weight:750;font-size:14px">还没有托管任何外部中转站</div>' +
-        '<div class="muted" style="font-size:12px;max-width:560px;line-height:1.6">支持任意 <b>Sub2API</b>（兑换页 / 仪表盘 / 周期日历 / 福利补给页）、<b>New API / One API / Veloera</b>、<b>Session Cookie 面板</b> 与自定义接口。粘贴网址自动识别协议，支持脚本提取 Token 或 F12 网络页「复制为 cURL」导入 Cookie。</div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px">' +
-          '<button type="button" class="btn primary sm" data-rempty="paste">⚡ 浏览器脚本极速导入</button>' +
-          '<button type="button" class="btn sm" data-rempty="batch">📋 批量粘贴多个网址</button>' +
-          '<button type="button" class="btn sm" data-rempty="form">+ 手动添加单个网址</button>' +
-        '</div></div>';
+  function applyRelayResponse(response){
+    const previous = STATE.relayData || {};
+    // A slow poll may complete after a newer save. GET alone supplies proxy slots.
+    if(response.revision != null && response.revision < previous.revision){
+      if(response.proxy_slots) previous.proxy_slots = response.proxy_slots;
       return;
     }
+    STATE.relayData = {
+      revision: response.revision ?? previous.revision,
+      sites: response.sites ?? previous.sites ?? [],
+      site_groups: response.site_groups ?? (response.sites ? [] : previous.site_groups),
+      summary: response.summary ?? previous.summary ?? {},
+      config: response.config ?? previous.config ?? {},
+      history: response.history ?? previous.history ?? [],
+      proxy_slots: response.proxy_slots ?? previous.proxy_slots ?? [],
+      templates: response.templates ?? previous.templates,
+      capabilities: response.capabilities ?? previous.capabilities ?? {},
+      adapters: response.adapters ?? previous.adapters,
+    };
+    $('relayLoadError').hidden = true;
+  }
 
-    grid.innerHTML = sites.map(s => {
-      const st = s.state || {};
-      const ex = st.extra || {};
-      const checkedNow = !!st.checked_in_now;
-      const lastSt = st.last_status || 'never';
-      const cardCls = 'relay-card' + (s.enabled === false ? ' off' : '') + (checkedNow ? ' done' : ((lastSt === 'auth_expired' || lastSt === 'blocked_captcha' || lastSt === 'error') ? ' err' : ''));
+  function relayOrigin(site){
+    const base = site.base_url || site.page_url;
+    try { return new URL(base).origin; }
+    catch { return base || site.id; }
+  }
 
-      const cur = st.currency || '$';
-      const fmtRelayAmt = v => {
-        const num = Number(v);
-        if(!isFinite(num)) return '—';
-        const txt = num.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        return cur === '$' ? ('$' + txt) : (txt + ' ' + cur);
-      };
-      const fmtRelayRew = v => {
-        const num = Number(v);
-        if(!isFinite(num)) return '';
-        const txt = num.toFixed(2).replace(/\.00$/, '');
-        return cur === '$' ? ('+$' + txt) : ('+' + txt + ' ' + cur);
-      };
+  function relayAccountLabel(site){
+    return site.account_name || site.state?.account_label || site.email_masked ||
+      (site.user_id ? 'UID ' + site.user_id : site.note || site.id);
+  }
 
-      let statusBadge = '<span class="badge">待签到</span>';
-      if(!s.has_credentials){
-        statusBadge = '<span class="badge warn">待导入凭据</span>';
-      } else if(checkedNow){
-        statusBadge = '<span class="badge ok">✓ 本轮已签' + (st.today_reward != null ? (' ' + fmtRelayRew(st.today_reward)) : '') + '</span>';
-      } else if(lastSt === 'auth_expired'){
-        statusBadge = '<span class="badge bad">' + (s.auth_mode === 'cookie' ? 'Cookie 失效' : 'Token 失效') + '</span>';
-      } else if(lastSt === 'blocked_captcha'){
-        statusBadge = '<span class="badge warn">需人工过验证</span>';
-      } else if(lastSt === 'error'){
-        statusBadge = '<span class="badge bad">上次失败</span>';
+  function relayAuthIssue(site){
+    return !site.has_credentials || site.state?.last_status === 'auth_expired' ||
+      (site.token_health === 'expired' && !site.has_refresh_token && !site.has_cookie);
+  }
+
+  function relayPending(site){
+    if(site.due_now != null) return site.due_now;
+    return site.enabled !== false && site.has_credentials && !site.state?.checked_in_now &&
+      site.state?.last_status !== 'blocked_captcha';
+  }
+
+  function groupRelaySites(sites, summaries = []){
+    const meta = new Map(summaries.map(group => [relayOrigin({base_url:group.origin}), group]));
+    const groups = new Map();
+    for(const site of sites){
+      const origin = relayOrigin(site);
+      if(!groups.has(origin)){
+        const info = meta.get(origin);
+        groups.set(origin, {
+          origin, name: info?.name || site.name || origin, accounts: [], protocols: new Set(),
+          balances: new Map(), ready: 0, checked: 0, pending: 0, nonUsd: false,
+        });
       }
-
-      let tokBadge = '';
-      if(s.has_refresh_token){
-        tokBadge = '<span class="badge ok" title="已配置 RefreshToken，到期自动静默续期">自动续期</span>';
-      } else if(s.has_cookie && !s.has_token){
-        tokBadge = '<span class="badge" title="使用浏览器会话 Cookie 认证">Cookie会话</span>';
-      } else if(s.token_health === 'expired'){
-        tokBadge = '<span class="badge bad">Token 已过期</span>';
-      } else if(s.token_health === 'expiring'){
-        tokBadge = '<span class="badge warn">' + esc(fmtTokenTtl(s.token_expires_in_sec)) + '</span>';
-      } else if(s.token_expires_in_sec > 0){
-        tokBadge = '<span class="badge">' + esc(fmtTokenTtl(s.token_expires_in_sec)) + '</span>';
+      const group = groups.get(origin);
+      group.accounts.push(site);
+      group.protocols.add(site.adapter_label || site.adapter || '自动识别');
+      const st = site.state || {};
+      if(site.enabled !== false && site.has_credentials){
+        group.ready++;
+        if(st.checked_in_now) group.checked++;
       }
-
-      const balStr = (st.balance != null) ? fmtRelayAmt(st.balance) : '—';
-      const metaChips = [];
-      if(st.streak != null) metaChips.push('连签 ' + st.streak + ' 天');
-      if(ex.trust_score != null) metaChips.push('信任分 ' + ex.trust_score);
-      if(st.month_count != null) metaChips.push('本月 ' + st.month_count + ' 次');
-      if(st.next_reset_iso){
-        try {
-          const nd = new Date(st.next_reset_iso);
-          const pad = n => String(n).padStart(2, '0');
-          metaChips.push('下次重置 ' + pad(nd.getHours()) + ':' + pad(nd.getMinutes()));
-        } catch(e){}
+      if(relayPending(site)) group.pending++;
+      const unit = st.currency || '$';
+      if(unit !== '$') group.nonUsd = true;
+      if(st.balance != null && Number.isFinite(Number(st.balance))){
+        group.balances.set(unit, (group.balances.get(unit) || 0) + Number(st.balance));
       }
-      if(ex.boxes_total > 0) metaChips.push('未开补给箱 ×' + ex.boxes_total);
-      if(ex.rebate_times != null && ex.rebate_max) metaChips.push('今日返还 ' + ex.rebate_times + '/' + ex.rebate_max);
-      if(st.account_label) metaChips.push(st.account_label);
+    }
+    for(const group of groups.values()){
+      const info = meta.get(group.origin);
+      if(info?.account_count !== group.accounts.length) continue;
+      if(Number.isInteger(info.checked_count)) group.checked = info.checked_count;
+      if(Number.isInteger(info.pending_count)) group.pending = info.pending_count;
+      if(info.balances_by_currency) group.balances = new Map(Object.entries(info.balances_by_currency));
+      if([...group.balances.keys()].some(unit => unit !== '$')) group.nonUsd = true;
+    }
+    return [...groups.values()];
+  }
 
-      return '<div class="' + cardCls + '" data-rid="' + esc(s.id) + '">' +
-        '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">' +
-          '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
-            provAvatar({id: s.name || s.id, name: s.name}) +
-            '<div style="min-width:0">' +
-              '<div style="display:flex;align-items:center;gap:6px">' +
-                '<b style="font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(s.name) + '</b>' +
-                '<a href="' + esc(s.page_url || s.base_url) + '" target="_blank" rel="noopener noreferrer" class="muted" style="font-size:11.5px;text-decoration:none" title="打开网页签到页">↗</a>' +
-              '</div>' +
-              '<div class="mono muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(s.base_url.replace(/^https?:\/\//, '')) + '</div>' +
-            '</div>' +
-          '</div>' +
-          '<input type="checkbox" class="toggle" data-rtoggle="' + esc(s.id) + '"' + (s.enabled !== false ? ' checked' : '') + ' title="启用/暂停自动签到">' +
-        '</div>' +
-        '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
-          statusBadge +
-          '<span class="badge accent">' + esc(s.adapter_label || s.adapter) + '</span>' +
-          tokBadge +
-          (s.turnstile_login ? '<span class="badge" title="该站点登录页有 Turnstile 人机验证，已自动使用 Token 模式">Token模式</span>' : '') +
-        '</div>' +
-        '<div class="relay-bal-row">' +
-          '<div><div class="muted" style="font-size:10.5px">当前余额</div><div class="relay-bal num">' + esc(balStr) + '</div></div>' +
-          '<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;max-width:60%">' +
-            (metaChips.length ? metaChips.map(c => '<span class="badge" style="font-size:10.5px">' + esc(c) + '</span>').join('') : (s.has_credentials ? (checkedNow ? '<span class="badge ok" style="font-size:10.5px">本轮已完成</span>' : (st.last_checked_at ? '<span class="muted" style="font-size:11px">状态正常</span>' : '<span class="muted" style="font-size:11px">等待首次检测</span>')) : '<span class="muted" style="font-size:11px">点击导入 Token</span>')) +
-          '</div>' +
-        '</div>' +
-        '<div class="relay-msg">' +
-          '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(st.last_message || s.note || '') + '">' + esc(st.last_message || s.note || '尚未执行') + '</span>' +
-          (st.last_checked_at ? '<span class="mono muted" style="font-size:10.5px;flex-shrink:0">' + esc(fmtTsShort(st.last_checked_at)) + '</span>' : '') +
-        '</div>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--line)">' +
-          (s.has_credentials
-            ? '<button type="button" class="btn sm ' + (checkedNow ? '' : 'primary') + '" data-rrun="' + esc(s.id) + '">' + (checkedNow ? '再签一次' : '立即签到') + '</button>'
-            : '<button type="button" class="btn sm primary" data-rquick="' + esc(s.id) + '">' + ((s.auth_mode === 'cookie' || s.adapter === 'session_api_checkin') ? '导入 cURL' : '导入 Token') + '</button>') +
-          '<button type="button" class="btn sm" data-rstat="' + esc(s.id) + '">查余额</button>' +
-          '<button type="button" class="btn sm" data-rprov="' + esc(s.id) + '" title="把该中转站一键接入网关的聚合渠道用于调用模型">接入渠道</button>' +
-          '<button type="button" class="btn sm" data-redit="' + esc(s.id) + '">编辑</button>' +
-          '<button type="button" class="btn sm danger" data-rdel="' + esc(s.id) + '" style="margin-left:auto">删除</button>' +
-        '</div>' +
-      '</div>';
-    }).join('');
+  function relayAmount(value, unit = '$'){
+    if(value == null || !Number.isFinite(Number(value))) return '—';
+    const amount = Number(value).toLocaleString('en-US', {
+      minimumFractionDigits: unit === '$' ? 2 : 0, maximumFractionDigits: unit === '$' ? 2 : 4,
+    });
+    return unit === '$' ? '$' + amount : amount + ' ' + unit;
+  }
+
+  function relaySiteTitle(group){
+    const first = group.accounts[0];
+    const host = group.origin.replace(/^https?:\/\//, '');
+    let link = '';
+    try {
+      const url = new URL(first.page_url || group.origin);
+      if(['http:', 'https:'].includes(url.protocol) && url.origin === group.origin) link = url.href;
+    } catch { /* Display a plain label for an invalid legacy URL. */ }
+    return `<div class="relay-site">
+      ${provAvatar({id:group.name || host, name:host})}
+      <div><b title="${esc(group.name)}">${esc(group.name)}</b>
+        ${link ? `<a class="mono" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="${esc(group.origin)}">${esc(host)} ↗</a>` : esc(host)}
+      </div>
+    </div>`;
+  }
+
+  function relayProtocols(group){
+    return [...group.protocols].map(name => `<span class="badge accent">${esc(name)}</span>`).join('');
+  }
+
+  function relayIdentity(site){
+    const name = relayAccountLabel(site);
+    const detail = [site.state?.account_label, site.email_masked, site.user_id && 'UID ' + site.user_id, site.id]
+      .find(value => value && value !== name);
+    return `<div class="relay-identity">
+      <b title="${esc(name)}">${esc(name)}</b>
+      ${detail ? `<small title="${esc(detail)}">${esc(detail)}</small>` : ''}
+    </div>`;
+  }
+
+  function relayToggle(site){
+    return `<input type="checkbox" class="toggle" data-rtoggle="${esc(site.id)}"
+      aria-label="${esc(relayAccountLabel(site))} 自动签到" title="启用或暂停自动签到"
+      ${site.enabled === false ? '' : 'checked'}>`;
+  }
+
+  function relayStatus(site){
+    const st = site.state || {};
+    if(site.enabled === false) return '<span class="badge">已暂停</span>';
+    if(!site.has_credentials) return '<span class="badge warn">待配置</span>';
+    if(st.checked_in_now){
+      const reward = st.today_reward == null ? '' : ' +' + relayAmount(st.today_reward, st.currency);
+      return `<span class="badge ok">✓ 本轮已签${esc(reward)}</span>`;
+    }
+    if(st.last_status === 'blocked_captcha') return '<span class="badge warn">需人工验证</span>';
+    if(st.last_status === 'error') return '<span class="badge bad">上次失败</span>';
+    return '<span class="badge">待签到</span>';
+  }
+
+  function relayCredential(site){
+    if(!site.has_credentials) return '<span class="badge warn">待导入凭据</span>';
+    if(relayAuthIssue(site)){
+      const type = site.auth_mode === 'cookie' ? 'Cookie' : (site.has_token ? 'Token' : '凭据');
+      return `<span class="badge bad">${type} 失效</span>`;
+    }
+    if(site.has_refresh_token) return '<span class="badge ok">自动续期</span>';
+    if(site.has_cookie && !site.has_token) return '<span class="badge">Cookie 会话</span>';
+    const ttl = fmtTokenTtl(site.token_expires_in_sec);
+    const tone = site.token_health === 'expiring' ? ' warn' : '';
+    return `<span class="badge${tone}">${esc(ttl || (site.has_token ? 'Token' : '已配置'))}</span>`;
+  }
+
+  function relayPeriod(site){
+    const st = site.state || {};
+    const extra = st.extra || {};
+    const details = [];
+    if(st.streak != null) details.push('连签 ' + st.streak + ' 天');
+    if(st.next_reset_iso && Number.isFinite(Date.parse(st.next_reset_iso))){
+      const time = new Date(st.next_reset_iso).toLocaleTimeString('zh-CN', {
+        timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false,
+      });
+      details.push(time + ' 重置');
+    }
+    if(st.month_count != null) details.push('本月 ' + st.month_count + ' 次');
+    if(extra.trust_score != null) details.push('信任分 ' + extra.trust_score);
+    if(extra.boxes_total > 0) details.push('补给箱 ×' + extra.boxes_total);
+    if(extra.rebate_times != null && extra.rebate_max) details.push('返还 ' + extra.rebate_times + '/' + extra.rebate_max);
+    return details.map(label => `<span class="badge">${esc(label)}</span>`).join('');
+  }
+
+  function relayAddButton(group){
+    return `<button type="button" class="btn sm" data-radd-account="${esc(group.origin)}">+ 添加小号</button>`;
+  }
+
+  function relayActions(site, singleGroup){
+    const id = esc(site.id);
+    const busy = STATE.relayBusyIds.has(site.id);
+    const checked = site.state?.checked_in_now;
+    const sign = checked ? '再签一次' : (singleGroup ? '立即签到' : '签到');
+    const quick = site.has_credentials ? '换凭据' : '导入凭据';
+    return `<div class="relay-actions">
+      ${site.has_credentials ? `<button type="button" class="btn sm${checked || relayAuthIssue(site) ? '' : ' primary'}" data-rrun="${id}" ${busy ? 'disabled' : ''}>${busy ? '执行中…' : sign}</button>` : ''}
+      <button type="button" class="btn sm" data-rstat="${id}" ${busy || !site.has_credentials ? 'disabled' : ''}>${singleGroup ? '查余额' : '查额'}</button>
+      ${singleGroup ? relayAddButton(singleGroup) : ''}
+      <button type="button" class="btn sm${relayAuthIssue(site) ? ' primary' : ''}" data-rquick="${id}">${quick}</button>
+      <button type="button" class="btn sm" data-rprov="${id}">接入渠道</button>
+      <button type="button" class="btn sm" data-redit="${id}">编辑</button>
+      <button type="button" class="btn sm danger" data-rdel="${id}">删除</button>
+    </div>`;
+  }
+
+  function renderRelaySingleCard(group){
+    const site = group.accounts[0];
+    const st = site.state || {};
+    const msg = st.last_message || site.note || '等待首次检测';
+    return `<article class="relay-card" data-rid="${esc(site.id)}">
+      <div class="relay-title">${relaySiteTitle(group)}${relayToggle(site)}</div>
+      <div class="relay-badges">${relayProtocols(group)}${relayStatus(site)}</div>
+      <div class="relay-bal num">${esc(relayAmount(st.balance, st.currency))}</div>
+      ${relayIdentity(site)}
+      <div class="relay-badges">${relayCredential(site)}${relayPeriod(site)}</div>
+      <div class="relay-msg"><span title="${esc(msg)}">${esc(msg)}</span>
+        <time class="mono">${esc(fmtTsShort(st.last_checked_at))}</time>
+      </div>
+      ${relayActions(site, group)}
+    </article>`;
+  }
+
+  function renderRelayAccountRow(site){
+    const st = site.state || {};
+    return `<div class="relay-account-row" data-rid="${esc(site.id)}" title="${esc(st.last_message || site.note)}">
+      ${relayIdentity(site)}
+      <div class="relay-bal num">${esc(relayAmount(st.balance, st.currency))}</div>
+      <div class="relay-badges">${relayStatus(site)}${relayPeriod(site)}</div>
+      <div class="relay-badges">${relayCredential(site)}${site.identity_verified ? '<span>身份已核验</span>' : ''}</div>
+      ${relayToggle(site)}
+      ${relayActions(site)}
+    </div>`;
+  }
+
+  function renderRelayGroupCard(group, matches, filtered){
+    const origin = esc(group.origin);
+    const expanded = filtered || STATE.relayExpanded.has(group.origin);
+    const rows = expanded ? matches : matches.slice(0, 5);
+    const totals = [...group.balances].map(([unit, value]) => `<b>${esc(relayAmount(value, unit))}</b>`);
+    const busy = group.accounts.some(s => STATE.relayBusyIds.has(s.id));
+    const supported = STATE.relayData.capabilities.group_run;
+    const label = busy ? '执行中…' : (group.pending ? '全站签 ' + group.pending : '全站签');
+    const groupTitle = supported ? '执行本站全部待签到账号（含筛选隐藏的账号）' : '请升级服务端以启用整站签到';
+    return `<article class="relay-group" data-rgroup="${origin}">
+      <div class="relay-group-head">
+        ${relaySiteTitle(group)}
+        <div class="relay-badges">${relayProtocols(group)}<span class="badge">${group.accounts.length} 个账号</span></div>
+        <div class="relay-totals num">本站合计${totals.join('') || '<b>—</b>'}</div>
+        <div class="relay-progress num">本轮已签 / 就绪<b>${group.checked} / ${group.ready}</b>
+          <progress aria-label="本站进度" value="${group.checked}" max="${Math.max(1,group.ready)}"></progress>
+        </div>
+        <div class="relay-tools">${relayAddButton(group)}
+          <button type="button" class="btn sm primary" data-rrun-group="${origin}" title="${groupTitle}"
+            ${!supported || busy || !group.pending ? 'disabled' : ''}>${esc(label)}</button>
+        </div>
+      </div>
+      ${rows.map(renderRelayAccountRow).join('')}
+      ${!filtered && matches.length > 5 ? `<button type="button" class="relay-expand" aria-expanded="${expanded}" data-rexpand-group="${origin}">${expanded ? '收起账号' : '展开其余 ' + (matches.length - 5) + ' 个账号'}</button>` : ''}
+    </article>`;
+  }
+
+  function renderRelaySummary(data, groups){
+    const {summary:sum, config, sites} = data;
+    const hours = config.schedule_hours || sum.schedule_hours || [0, 9, 12, 21];
+    $('swRelayAuto').checked = (config.auto_enabled ?? sum.auto_enabled) !== false;
+    $('rkSchedule').textContent = hours.map(h => String(h).padStart(2, '0') + ':00').join(' / ');
+    $('rkChecked').textContent = (sum.checked_in_today || 0) + ' / ' + (sum.ready || 0);
+    $('rkProgress').max = Math.max(1, sum.ready || 0);
+    $('rkProgress').value = sum.checked_in_today || 0;
+    $('rkBalance').textContent = relayAmount(sum.total_balance);
+    $('rkNonUsd').textContent = groups.filter(g => g.nonUsd).length + ' 个非美元额度站';
+    $('rkReward').textContent = sum.today_reward_total == null ? '—' : '+' + relayAmount(sum.today_reward_total);
+    $('rkManaged').textContent = (sum.account_count ?? sum.total ?? sites.length) + ' 个账号';
+    const multi = sum.multi_account_sites ?? groups.filter(g => g.accounts.length > 1).length;
+    $('rkSites').textContent = (sum.site_count ?? groups.length) + ' 个站点 · ' + multi + ' 个多号站';
+    const counts = { all: sites.length, pending: sites.filter(relayPending).length, auth: sites.filter(relayAuthIssue).length, multi };
+    for(const button of $('relayFilterSeg').querySelectorAll('button')){
+      const active = button.dataset.rfilter === STATE.relayFilter;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+      button.querySelector('span').textContent = counts[button.dataset.rfilter];
+    }
+  }
+
+  function renderRelayCheckins(){
+    const data = STATE.relayData;
+    const grid = $('relayCheckinGrid');
+    if(!data){
+      grid.innerHTML = '<div class="relay-empty"><button type="button" class="btn" data-rretry>重新加载</button></div>';
+      return;
+    }
+    const groups = groupRelaySites(data.sites, data.site_groups);
+    // Keep full-width groups together so they don't leave holes between single cards.
+    groups.sort((a, b) => Number(b.accounts.length > 1) - Number(a.accounts.length > 1));
+    renderRelaySummary(data, groups);
+    const filter = STATE.relayFilter;
+    const query = $('relaySearch').value.trim().toLowerCase();
+    const cards = [];
+    let matched = 0;
+    for(const group of groups){
+      const multi = group.accounts.length > 1;
+      if(filter === 'multi' && !multi) continue;
+      const matches = group.accounts.filter(site => {
+        if(filter === 'auth' && !relayAuthIssue(site)) return false;
+        if(filter === 'pending' && !relayPending(site)) return false;
+        return !query || [group.origin, group.name, site.name, site.account_name, site.note, site.id,
+          site.user_id, site.state?.account_label, site.email_masked].join(' ').toLowerCase().includes(query);
+      });
+      if(!matches.length) continue;
+      matched += matches.length;
+      cards.push(multi ? renderRelayGroupCard(group, matches, !!query || filter === 'auth' || filter === 'pending')
+        : renderRelaySingleCard(group));
+    }
+    $('relayResults').textContent = cards.length + ' 站 · ' + matched + ' 个账号';
+    if(!data.sites.length){
+      cards.push(`<div class="relay-empty"><b>尚未添加外部中转站</b>
+        <div class="relay-tools">
+          <button type="button" class="btn primary sm" data-rempty="paste">极速导入</button>
+          <button type="button" class="btn sm" data-rempty="batch">批量粘贴网址</button>
+          <button type="button" class="btn sm" data-rempty="form">手动添加</button>
+        </div></div>`);
+    } else if(!cards.length){
+      cards.push('<div class="relay-empty">没有符合条件的账号<button type="button" class="btn sm" data-rclear>清除筛选</button></div>');
+    }
+    const focus = document.activeElement;
+    const html = cards.join('');
+    if(grid._markup === html) return;
+    const restoreFocus = grid.contains(focus);
+    grid.innerHTML = html;
+    grid._markup = html;
+    if(restoreFocus){
+      const target = [...grid.querySelectorAll('button,input')].find(el =>
+        Object.keys(focus.dataset).some(key => el.dataset[key] === focus.dataset[key]));
+      (target || $('relaySearch')).focus({preventScroll:true});
+    }
   }
 
   const RELAY_SNIPPET = "(() => { const tok = localStorage.getItem('auth_token') || localStorage.getItem('token') || ''; const rt = localStorage.getItem('refresh_token') || ''; const ck = document.cookie || ''; if (!tok && !rt && !ck) { console.warn('⚠️ 未在 localStorage 找到 Token（该站使用 HttpOnly Cookie 会话）：请切到 F12「网络 (Network)」标签 → 刷新 → 右键任意 /api/me 请求「复制为 cURL (bash)」粘贴到网关！'); return; } const d = JSON.stringify({url: location.href, auth_token: tok, refresh_token: rt, cookie: ck}); try { copy(d); console.log('✅ 已复制到剪贴板，请切回网关粘贴'); } catch (e) { navigator.clipboard.writeText(d).then(() => console.log('✅ 已复制到剪贴板')).catch(() => prompt('请全选复制下方内容:', d)); } })();";
+
+  async function runRelayAction(checkin, scope){
+    const sites = STATE.relayData?.sites || [];
+    const selected = sites.filter(site => (!scope.id || site.id === scope.id) &&
+      (!scope.origin || relayOrigin(site) === scope.origin));
+    if(selected.some(s => STATE.relayBusyIds.has(s.id))){
+      toast('所选账号正在执行，请稍后再试', 'warn');
+      return false;
+    }
+    const all = !scope.id && !scope.origin;
+    const button = $(checkin ? 'btnRelayRunAll' : 'btnRelayRefreshAll');
+    if(all && button.disabled) return false;
+    const previous = button.textContent;
+    if(all){ button.disabled = true; button.textContent = checkin ? '签到执行中…' : '刷新中…'; }
+    for(const site of selected) STATE.relayBusyIds.add(site.id);
+    renderRelayCheckins();
+    try {
+      const payload = checkin ? {...scope, force:!!scope.id} : scope;
+      const result = await apiPost(checkin ? '/relay-checkins/run' : '/relay-checkins/status', payload);
+      applyRelayResponse(result);
+      const names = new Map(sites.map(s => [s.id, s.name + ' · ' + relayAccountLabel(s)]));
+      const rows = scope.id ? [result] : (result.results || []);
+      const lines = rows.map(r => (r.ok ? '✓ ' : '✕ ') + (names.get(r.site_id) || r.site_name || r.site_id) + ' · ' +
+        (r.message || r.error || r.status || ''));
+      if(lines.length) $('taskLogBox').textContent = lines.join('\n');
+      if(scope.id){
+        toast(lines[0], result.ok ? 'ok' : (result.status === 'blocked_captcha' ? 'warn' : 'bad'));
+      } else {
+        const action = checkin ? '新签 ' : '刷新成功 ';
+        const status = checkin ? ' · 已签 ' + (result.already || 0) : '';
+        toast((scope.origin ? scope.origin + ' · ' : '') + action + (result.succeeded || 0) + status +
+          ' · 失败 ' + (result.failed || 0), result.failed ? 'warn' : 'ok');
+      }
+      return true;
+    } catch(err){ toast(relayErrorMessage(err), 'bad'); return false; }
+    finally {
+      if(all){ button.disabled = false; button.textContent = previous; }
+      for(const site of selected) STATE.relayBusyIds.delete(site.id);
+      renderTasks();
+    }
+  }
 
   function setRelayDrawerTab(mode){
     STATE.relayMode = (mode === 'form' || mode === 'batch') ? mode : 'paste';
@@ -4702,7 +5274,123 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     $('btnRelaySaveForm').hidden = STATE.relayMode !== 'form';
     document.querySelectorAll('#rcModeTabs button').forEach(b => {
       b.classList.toggle('active', b.dataset.rctab === STATE.relayMode);
+      b.setAttribute('aria-pressed', String(b.dataset.rctab === STATE.relayMode));
     });
+    $('rcImportError').hidden = true;
+    syncRelayPolicy();
+  }
+
+  function syncRelayPolicy(){
+    const ctx = STATE.relayContext;
+    const paste = STATE.relayMode === 'paste';
+    const batch = STATE.relayMode === 'batch';
+    const update = ctx.policy === 'update';
+    const adding = ctx.policy === 'add_new';
+    const multi = !!STATE.relayData?.capabilities.multi_account_import;
+    $('rcImportPolicy').hidden = update;
+    for(const button of $('rcImportPolicy').querySelectorAll('button')){
+      const selected = button.dataset.rpolicy === ctx.policy;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+      button.disabled = !!ctx.origin || (!multi && button.dataset.rpolicy === 'add_new');
+    }
+    $('rcContinue').disabled = update || !multi;
+    $('rcContinue').closest('label').hidden = update || !multi;
+    $('btnRelayDoPaste').textContent = update ? '更新指定账号' : (adding ? '新增账号' : '智能识别并导入');
+    $('rcDrawerTitle').textContent = batch ? '批量添加中转站' : update
+      ? (paste ? '更新账号凭据' : '编辑中转站账号') : (ctx.origin ? '添加同站账号' : '添加外部中转站');
+    const target = $('rcTargetOrigin');
+    target.hidden = batch || !ctx.origin;
+    if(!target.hidden){
+      const count = STATE.relayData.sites.filter(s => relayOrigin(s) === ctx.origin).length;
+      const label = update ? '目标账号 · ' + ctx.label + '（' + ctx.id + '）' : '已有 ' + count + ' 个账号 · 新增独立账号';
+      target.textContent = ctx.origin + '　' + label;
+    }
+  }
+
+  function clearRelayMatch(){
+    $('rcMatchPreview').hidden = true;
+    $('rcMatchPreview').replaceChildren();
+    $('rcImportError').hidden = true;
+  }
+
+  function closeRelayDrawer(){
+    const ctx = STATE.relayContext;
+    $('relayDrawer').hidden = true;
+    $('relayDrawer').querySelector('.drawer-bd').inert = false;
+    for(const id of ['rcPasteInput','rcToken','rcRefreshToken','rcPassword','rcCookie','rcEmail','rcProxyUrl']) $(id).value = '';
+    clearRelayMatch();
+    STATE.relayContext = null;
+    if(ctx?.opener?.isConnected) ctx.opener.focus({preventScroll:true});
+    else $('btnRelayQuickImport').focus({preventScroll:true});
+  }
+
+  function showRelayError(err){
+    const box = $('rcImportError');
+    box.textContent = relayErrorMessage(err);
+    box.hidden = false;
+  }
+
+  function showRelayCandidates(candidates){
+    const box = $('rcMatchPreview');
+    box.innerHTML = `<b>无法唯一确认账号，请选择本次导入方式</b>
+      <button type="button" class="btn primary" data-rresolve="add_new">＋ 作为新账号添加</button>
+      ${candidates.length ? '<span class="muted">更新以下已有账号</span>' : ''}` + candidates.map(c =>
+        `<button type="button" class="btn" data-rresolve="update" data-target-id="${esc(c.id)}">
+          更新 ${esc([c.name, c.account_name, c.account_label, c.id].filter(Boolean).join(' · '))}
+        </button>`).join('');
+    box.hidden = false;
+    box.focus();
+  }
+
+  async function submitRelayImport(policy, targetId){
+    const ctx = STATE.relayContext;
+    const button = $('btnRelayDoPaste');
+    if(!ctx || button.disabled) return;
+    const raw = $('rcPasteInput').value.trim();
+    if(!raw){ $('rcPasteInput').focus(); toast('请先粘贴导入内容', 'warn'); return; }
+    const multi = STATE.relayData?.capabilities.multi_account_import;
+    if(!multi && policy !== 'smart'){
+      showRelayError(new Error('服务端尚未启用多账号导入，请使用单站配置。'));
+      return;
+    }
+    const proxy = $('rcPasteProxy').value || 'system';
+    const payload = {
+      raw_text: raw,
+      import_mode: policy,
+      target_site_id: policy === 'update' ? targetId : undefined,
+      expected_origin: ctx.origin || undefined,
+      account_name: $('rcPasteAccountName').value.trim() || undefined,
+      note: $('rcNote').value.trim() !== ctx.note ? $('rcNote').value.trim() : undefined,
+      proxy_mode: proxy.startsWith('slot:') ? 'slot' : proxy,
+      proxy_slot: proxy.startsWith('slot:') ? proxy.slice(5) : '',
+    };
+    clearRelayMatch();
+    button.disabled = true;
+    button.textContent = '正在导入…';
+    $('relayDrawer').querySelector('.drawer-bd').inert = true;
+    try {
+      const result = await apiPost('/relay-checkins/import-paste', payload);
+      applyRelayResponse(result);
+      renderTasks();
+      const saved = result.saved_site;
+      const updated = result.import_action === 'updated' || result.matched_existing;
+      toast((updated ? '已更新 ' : '已新增 ') + (saved ? relayAccountLabel(saved) : '账号'), 'ok');
+      if(ctx !== STATE.relayContext) return;
+      if(multi && $('rcContinue').checked && saved?.base_url){
+        openRelayDrawer('paste', null, {origin:relayOrigin(saved), siteName:saved.name, continueAdding:true, proxy});
+      } else closeRelayDrawer();
+    } catch(err){
+      if(ctx !== STATE.relayContext) return;
+      $('relayDrawer').querySelector('.drawer-bd').inert = false;
+      if(err.status === 409 && err.code === 'identity_ambiguous'){
+        showRelayCandidates(err.payload.error.candidates || []);
+      } else showRelayError(err);
+    } finally {
+      $('relayDrawer').querySelector('.drawer-bd').inert = false;
+      button.disabled = false;
+      if(STATE.relayContext) syncRelayPolicy();
+    }
   }
 
   function syncRelayFormVisibility(){
@@ -4732,7 +5420,20 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if(bSel) bSel.innerHTML = baseOpts + slotOpts;
   }
 
-  function openRelayDrawer(mode, siteObj){
+  function openRelayDrawer(mode, siteObj, options = {}){
+    const isEdit = !!siteObj?.id;
+    const origin = isEdit ? relayOrigin(siteObj) : (options.origin || '');
+    STATE.relayContext = {
+      origin, id: siteObj?.id, revision: siteObj?.config_revision, note:siteObj?.note || '',
+      label: isEdit ? relayAccountLabel(siteObj) : '',
+      policy: isEdit ? 'update' : (origin ? 'add_new' : 'smart'),
+      opener: STATE.relayContext?.opener || document.activeElement,
+    };
+    clearRelayMatch();
+    $('relayDrawer').querySelector('.drawer-bd').inert = false;
+    $('rcContinue').checked = !!options.continueAdding;
+    $('rcPasteAccountName').value = $('rcAccountName').value = siteObj?.account_name || '';
+    $('relayDrawer').querySelector('.rc-help').open = false;
     if($('rcSnippetBox')) $('rcSnippetBox').textContent = RELAY_SNIPPET;
     const tpls = (STATE.relayData && STATE.relayData.templates) || [
       {id:'tpl-sub2api-auto', label:'Sub2API（自动识别）', adapter:'auto'},
@@ -4746,14 +5447,16 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       ).join('');
     }
     fillRelayProxySlots(siteObj && siteObj.proxy_slot);
+    const defaultProxy = siteObj?.proxy_mode === 'slot' ? 'slot:' + siteObj.proxy_slot : siteObj?.proxy_mode;
+    $('rcPasteProxy').value = options.proxy || defaultProxy || 'system';
+    if(!$('rcPasteProxy').value) $('rcPasteProxy').value = 'system';
     $('rcPasteInput').value = '';
     if($('rcBatchUrls')) $('rcBatchUrls').value = '';
     $('rcDetectHint').style.display = 'none';
-    const isEdit = !!(siteObj && siteObj.id);
-    $('rcDrawerTitle').textContent = isEdit ? ('编辑中转站：' + (siteObj.name || siteObj.id)) : '添加外部中转站签到';
-    $('rcId').value = isEdit ? siteObj.id : '';
-    $('rcUrl').value = isEdit ? (siteObj.page_url || siteObj.base_url || '') : '';
-    $('rcName').value = isEdit ? (siteObj.name || '') : '';
+    $('rcId').value = siteObj?.id || '';
+    $('rcUrl').value = siteObj?.page_url || origin;
+    $('rcUrl').readOnly = !!options.origin;
+    $('rcName').value = siteObj?.name || options.siteName || '';
     $('rcAdapter').value = isEdit ? (siteObj.adapter || 'auto') : 'auto';
     $('rcApiBase').value = isEdit ? (siteObj.api_base_url || '') : '';
     $('rcToken').value = '';
@@ -4765,7 +5468,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     $('rcEmail').value = '';
     $('rcPassword').value = '';
     $('rcProxyMode').value = isEdit ? (siteObj.proxy_mode || 'system') : 'system';
-    $('rcProxyUrl').value = isEdit ? (siteObj.proxy_url || '') : '';
+    $('rcProxyUrl').value = '';
+    $('rcProxyUrl').placeholder = siteObj?.proxy_url_masked ? '已配置 · 留空保留' : '自定义代理 URL';
     $('rcInsecureTls').checked = !!(isEdit && siteObj.insecure_tls);
     $('rcNote').value = isEdit ? (siteObj.note || '') : '';
     const cs = (isEdit && siteObj.custom) || {};
@@ -4785,6 +5489,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     setRelayDrawerTab(mode || (isEdit ? 'form' : 'paste'));
     syncRelayFormVisibility();
     $('relayDrawer').hidden = false;
+    $('relayDrawer').querySelector('.drawer-bd').scrollTop = 0;
+    $(STATE.relayMode === 'paste' ? 'rcPasteInput' : (STATE.relayMode === 'batch' ? 'rcBatchUrls' : 'rcUrl')).focus({preventScroll:true});
   }
 
   const PROVIDER_PRESETS = [
@@ -4860,33 +5566,39 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       qp.textContent = 'Qoder 侧车未运行';
     }
 
+    renderProviderCards();
+    renderRouteSimQuick();
+    renderRouteSim();
+  }
+
+  function renderProviderCards(){
     const grid = $('provGrid');
     const list = STATE.providers || [];
-    if(!list.length){
-      grid.innerHTML = '<div class="panel panel-pad empty" style="grid-column:1/-1">尚未接入任何外部渠道；点击上方任意平台模板，3 秒即可把其他 AI 渠道统合到本网关！</div>';
-      return;
-    }
+    const query = $('provSearch').value.trim().toLowerCase();
+    let matches = 0;
     grid.innerHTML = list.map((p, idx) => {
+      if(query && ![p.id, p.name, p.base_url, p.prefix, ...(p.models || [])].join(' ').toLowerCase().includes(query)) return '';
+      matches++;
       const pfx = p.prefix || '';
       const models = Array.isArray(p.models) ? p.models : [];
       const firstPub = models.length ? ((pfx && !models[0].startsWith(pfx)) ? (pfx + models[0]) : models[0]) : (pfx ? (pfx + 'deepseek-chat') : '');
       const st = STATE.provTestMap[p.id];
       const latBadge = st
-        ? (st.ok ? ('<span class="badge ok">在线' + (st.latency_ms != null ? (' · ' + st.latency_ms + 'ms') : '') + '</span>')
+        ? (st.ok ? ('<span class="badge ok">在线' + (st.latency_ms != null ? (' · ' + esc(st.latency_ms) + 'ms') : '') + '</span>')
                  : '<span class="badge bad" title="' + esc(st.error || '') + '">连接异常</span>')
         : '';
       const chips = models.slice(0, 12).map(m => {
         const pub = (pfx && !m.startsWith(pfx)) ? (pfx + m) : m;
         return '<span class="badge mono copy-id" data-copy-id="' + esc(pub) + '" title="点击复制调用模型名">' + esc(pub) + '</span>';
       }).join('') + (models.length > 12 ? '<span class="badge">+' + (models.length - 12) + '</span>' : '');
-      return '<div class="prov-card' + (p.enabled === false ? ' off' : '') + '">' +
+      return '<div data-pid="' + esc(p.id) + '" class="prov-card' + (p.enabled === false ? ' off' : '') + '">' +
         '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">' +
           '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
             provAvatar(p) +
             '<div style="min-width:0"><b style="font-size:14.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.name || p.id) + '</b>' +
               '<div class="mono muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.base_url) + '</div></div>' +
           '</div>' +
-          '<input type="checkbox" class="toggle" data-ptoggle="' + idx + '"' + (p.enabled !== false ? ' checked' : '') + '>' +
+          '<input type="checkbox" class="toggle" aria-label="启用渠道 ' + esc(p.name || p.id) + '" data-ptoggle="' + idx + '"' + (p.enabled !== false ? ' checked' : '') + '>' +
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
           '<span class="badge accent">' + esc(({openai:'OPENAI 兼容',openai_responses:'RESPONSES',anthropic:'ANTHROPIC',gemini:'GEMINI'}[p.protocol] || (p.protocol || 'openai').toUpperCase())) + '</span>' +
@@ -4906,8 +5618,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         '</div>' +
       '</div>';
     }).join('');
-    renderRouteSimQuick();
-    renderRouteSim();
+    $('provCount').textContent = matches + ' / ' + list.length + ' 个渠道';
+    if(!matches){
+      grid.innerHTML = '<div class="panel panel-pad empty" style="grid-column:1/-1">' +
+        (list.length ? '没有匹配的渠道或模型' : '尚未接入外部渠道，可从上方选择平台模板') + '</div>';
+    }
   }
 
   function renderRouteSimQuick(){
@@ -4974,7 +5689,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         return {
           ok, reasons,
           html: aliasHtml + badge + ' <b class="mono">' + esc(eff) + '</b> <span class="route-arrow">→</span> <b>' + esc(p.name || p.id) + '</b> <span class="badge accent mono">' + esc(up) + '</span>' +
-            (reasons.length ? (' · <span style="color:var(--bad)">' + esc(reasons.join('；')) + '</span>') : '')
+            (reasons.length ? (' · <span style="color:var(--bad-ink)">' + esc(reasons.join('；')) + '</span>') : '')
         };
       }
     }
@@ -4984,7 +5699,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         return {
           ok, reasons,
           html: aliasHtml + badge + ' <b class="mono">' + esc(eff) + '</b> <span class="route-arrow">→</span> <b>' + esc(p.name || p.id) + '</b>' +
-            (reasons.length ? (' · <span style="color:var(--bad)">' + esc(reasons.join('；')) + '</span>') : '')
+            (reasons.length ? (' · <span style="color:var(--bad-ink)">' + esc(reasons.join('；')) + '</span>') : '')
         };
       }
     }
@@ -5002,7 +5717,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       html: aliasHtml + badge + ' <b class="mono">' + esc(eff) + '</b> <span class="route-arrow">→</span> ' +
         realmBadge(def) + ' <span>健康账号 <b class="num">' + okDef + '/' + defAccts.length + '</b></span>' +
         (def === 'intl' && fb ? ' <span class="badge">支持跨出口回退</span>' : '') +
-        (reasons.length ? (' · <span style="color:var(--bad)">' + esc(reasons.join('；')) + '</span>') : '')
+        (reasons.length ? (' · <span style="color:var(--bad-ink)">' + esc(reasons.join('；')) + '</span>') : '')
     };
   }
 
@@ -5028,7 +5743,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           '<span class="badge ' + (res.ok ? 'ok' : 'bad') + '">' + (res.ok ? 'PASS' : 'FAIL') + '</span>' +
           '<b class="mono">' + esc(c.model) + '</b>' +
           '<span class="muted">' + esc((c.keyName || '默认 Key') + capLbl) + '</span>' +
-          (res.reasons.length ? ('<span style="color:var(--bad)">(' + esc(res.reasons[0]) + ')</span>') : '') +
+          (res.reasons.length ? ('<span style="color:var(--bad-ink)">(' + esc(res.reasons[0]) + ')</span>') : '') +
         '</div>' +
         '<div style="display:flex;gap:5px"><button type="button" class="btn sm" data-rc-load="' + idx + '">载入</button><button type="button" class="btn sm danger" data-rc-del="' + idx + '">删</button></div>' +
       '</div>';
@@ -5049,7 +5764,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     '</div>';
     const summary = ok
       ? ('<div style="font-size:12.5px;margin-bottom:8px">目标：<b>' + esc(dec.target_name || dec.target_id || dec.realm || '—') + '</b>（<span class="mono">' + esc(dec.target_type || '') + '</span> · 模型 <b class="mono">' + esc(dec.resolved_model || '') + '</b> · 可用账号/密钥 <b>' + esc(dec.available_accounts != null ? dec.available_accounts : 0) + '</b>）</div>')
-      : ('<div style="font-size:12.5px;color:var(--bad);margin-bottom:8px"><b>阻断原因：</b>' + esc(dec.blocked_reason || '不可路由') + '</div>');
+      : ('<div style="font-size:12.5px;color:var(--bad-ink);margin-bottom:8px"><b>阻断原因：</b>' + esc(dec.blocked_reason || '不可路由') + '</div>');
     const stepHtml = '<div class="jrn-list">' + steps.map(s => {
       const cls = s.status === 'block' ? 'is-fail' : (s.status === 'rewrite' ? 'is-retry' : '');
       const bCls = s.status === 'block' ? 'bad' : (s.status === 'match' ? 'ok' : (s.status === 'rewrite' ? 'warn' : ''));
@@ -5149,10 +5864,10 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     ).join('');
   }
 
-  function openProvModal(preset, editIdx){
-    STATE.editProvIdx = editIdx == null ? -1 : editIdx;
+  function openProvModal(preset, editing = false){
+    STATE.editProvId = editing ? preset.id : null;
     const p = preset || {id:'', name:'', base_url:'', protocol:'openai', prefix:'', models:[], enabled:true, note:'', insecure_tls:false, keys:[]};
-    $('provModalTitle').textContent = STATE.editProvIdx >= 0 ? ('编辑供应商：' + (p.name || p.id)) : '新增上游供应商';
+    $('provModalTitle').textContent = editing ? ('编辑供应商：' + (p.name || p.id)) : '新增上游供应商';
     if($('pvAva')) $('pvAva').innerHTML = provAvatar(p);
     $('pvId').value = p.id || '';
     $('pvName').value = p.name || '';
@@ -5189,7 +5904,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         note: '默认密钥', enabled: true, concurrency_limit: 0, budget_soft: 0, runtime: {},
       }];
     } else {
-      PROV_DRAFT_KEYS = STATE.editProvIdx < 0
+      PROV_DRAFT_KEYS = !editing
         ? [{id: 'k_1', api_key: '', has_api_key: false, masked_api_key: '', note: '主密钥', enabled: true, concurrency_limit: 0, budget_soft: 0, runtime: {}}]
         : [];
     }
@@ -5431,7 +6146,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         const meta = [ev.provider_id, ev.key_id, ev.status ? ('HTTP ' + ev.status) : '', ev.outcome, ev.detail].filter(Boolean).join(' · ');
         return '<div class="jrn-item ' + cls + '">' +
           '<div style="min-width:0"><div><b class="mono">#' + esc(ev.seq) + ' ' + esc(ev.phase) + '</b>' + (meta ? ' <span class="muted">' + esc(meta) + '</span>' : '') + '</div>' +
-          (ev.error_summary ? '<div style="color:var(--bad);margin-top:2px;font-size:11.5px">' + esc(ev.error_summary) + '</div>' : '') +
+          (ev.error_summary ? '<div style="color:var(--bad-ink);margin-top:2px;font-size:11.5px">' + esc(ev.error_summary) + '</div>' : '') +
           '</div>' +
           '<span class="mono muted" style="white-space:nowrap">' + esc(ev.latency_ms != null ? (ev.latency_ms + 'ms') : '') + '</span>' +
         '</div>';
@@ -5544,7 +6259,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const badge = ok ? '<span class="badge ok">成功</span>' : '<span class="badge bad">失败 ' + esc(r.status || '') + '</span>';
       const tm = (r.iso || '').replace('T', ' ').slice(5, 19) || '—';
       const tokSub = (r.cache_hit_pct > 0 || r.credit > 0)
-        ? ('<div class="muted" style="font-size:10.5px">' + [(r.cache_hit_pct > 0 ? ('缓存 ' + Math.round(r.cache_hit_pct) + '%') : ''), (r.credit > 0 ? ('<b style="color:var(--warn)">' + fmtCred(r.credit) + ' 积分</b>') : '')].filter(Boolean).join(' · ') + '</div>')
+        ? ('<div class="muted" style="font-size:10.5px">' + [(r.cache_hit_pct > 0 ? ('缓存 ' + Math.round(r.cache_hit_pct) + '%') : ''), (r.credit > 0 ? ('<b style="color:var(--warn-ink)">' + fmtCred(r.credit) + ' 积分</b>') : '')].filter(Boolean).join(' · ') + '</div>')
         : '';
       let ttftPill = '';
       if(r.ttft_ms != null){
@@ -5635,7 +6350,46 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     if($('swDenseUi')) $('swDenseUi').checked = document.body.classList.contains('dense');
     if($('swAuthDisabled')) $('swAuthDisabled').checked = !!s.auth_disabled;
     populateAgentKeys();
-    renderAliases();
+    if(!STATE.settingsDirty.aliases && !$('aliasesList').contains(document.activeElement)) renderAliases();
+    if(!STATE.settingsDirty.keys && !$('keysList').contains(document.activeElement)) renderKeyRows();
+  }
+
+  function markSettingsDirty(section){
+    STATE.settingsVersion[section]++;
+    STATE.settingsDirty[section] = true;
+    $(section + 'Dirty').hidden = false;
+  }
+
+  async function saveSettingsDraft(section, button, payload, message){
+    const version = STATE.settingsVersion[section];
+    button.disabled = true;
+    // The server assigns IDs to new keys. Wait for those IDs before allowing another edit.
+    if(section === 'keys'){
+      $('keysList').inert = true;
+      $('btnNewKey').disabled = true;
+    }
+    try {
+      const result = await apiPost('/settings/save', payload);
+      if(result.ok === false) throw new Error(result.msg || '设置保存失败');
+      await IN_FLIGHT.get('refreshAll');
+      await IN_FLIGHT.get('loadCore');
+      if(version === STATE.settingsVersion[section]){
+        STATE.settingsDirty[section] = false;
+        $(section + 'Dirty').hidden = true;
+      }
+      toast(message, 'ok');
+      await refreshAll();
+    } catch(err){ toast(err.message, 'bad'); }
+    finally {
+      button.disabled = false;
+      if(section === 'keys'){
+        $('keysList').inert = false;
+        $('btnNewKey').disabled = false;
+      }
+    }
+  }
+
+  function renderKeyRows(){
     const list = $('keysList');
     if(!STATE.keyRows.length){
       list.innerHTML = '<div class="empty">尚未配置网关 API Key，点击右上角「+ 新增 Key」创建</div>';
@@ -6040,7 +6794,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       ok = true;
     } catch(e){
       if(e && e.name === 'AbortError'){ aborted = true; if(!out && !thinkOut) txtEl.textContent = '（已手动停止）'; }
-      else { txtEl.style.color = 'var(--bad)'; txtEl.textContent = '请求失败：' + e.message; }
+      else { txtEl.style.color = 'var(--bad-ink)'; txtEl.textContent = '请求失败：' + e.message; }
     }
     const total = Math.max(1, Math.round(performance.now() - t0));
     const finalCopy = out || thinkOut;
@@ -6243,7 +6997,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       } else {
         STATE.pgMessages.pop();
         bDiv.style.borderColor = 'var(--bad)';
-        bDiv.style.color = 'var(--bad)';
+        bDiv.style.color = 'var(--bad-ink)';
         bTxt.textContent = '请求失败：' + e.message;
         out = '';
       }
@@ -6315,9 +7069,15 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     const TAB_KEYS = ['overview','accounts','tasks','providers','models','requests','settings'];
     $('btnOpenCmd').onclick = openCmd;
     document.addEventListener('keydown', e => {
+      if($('relayProviderDialog').open) return;
       if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); openCmd(); return; }
       if(e.key === 'Escape'){
-        document.querySelectorAll('.modal-mask:not(#panelGate),.drawer-mask').forEach(m => {
+        if(!$('relayDrawer').hidden && $('modalCmd').hidden && $('panelGate').hidden){
+          closeRelayDrawer();
+          return;
+        }
+        if(!$('modalCmd').hidden){ $('modalCmd').hidden = true; return; }
+        document.querySelectorAll('.modal-mask:not(#panelGate),.drawer-mask:not(#relayDrawer)').forEach(m => {
           if(!m.hidden){
             if(m.id === 'modalOauth') cancelOauthModal();
             else m.hidden = true;
@@ -6676,11 +7436,15 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const btn = $('btnRunAllDaily');
       btn.disabled = true;
       const steps = ['/accounts/daily-chat', '/accounts/checkin', '/tasks/travel', '/tasks/streak-bonus', '/tasks/night'];
-      if(STATE.relayData && STATE.relayData.summary && STATE.relayData.summary.ready > 0){
-        steps.push('/relay-checkins/run');
-      }
+      if(STATE.relayData?.summary.ready > 0) steps.push('/relay-checkins/run');
       let okCnt = 0;
-      for(const ep of steps){ try { await apiPost(ep, {}); okCnt++; } catch(e){} }
+      for(const ep of steps){
+        try {
+          if(ep === '/relay-checkins/run'){
+            if(await runRelayAction(true, {})) okCnt++;
+          } else { await apiPost(ep, {}); okCnt++; }
+        } catch(e){ toast(e.message, 'bad'); }
+      }
       btn.disabled = false;
       toast('每日任务已执行（成功触发 ' + okCnt + '/' + steps.length + ' 项）', okCnt ? 'ok' : 'warn');
       await refreshAll();
@@ -6690,124 +7454,156 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       .then(() => toast('已保存打卡模型偏好', 'ok')).catch(e => toast(e.message, 'bad'));
 
     // External Relay Check-in Controls
-    if($('swRelayAuto')) $('swRelayAuto').onchange = async () => {
+    $('swRelayAuto').onchange = async e => {
+      const toggle = e.target;
+      const enabled = toggle.checked;
+      toggle.disabled = true;
       try {
-        STATE.relayData = await apiPost('/relay-checkins/save', {config: {auto_enabled: $('swRelayAuto').checked}});
+        applyRelayResponse(await apiPost('/relay-checkins/save', {config: {auto_enabled: enabled}}));
         renderRelayCheckins();
-        toast($('swRelayAuto').checked ? '已开启中转站后台定时签到' : '已暂停中转站后台定时签到', 'ok');
-      } catch(e){ toast(e.message, 'bad'); }
+        toast(enabled ? '已开启中转站后台定时签到' : '已暂停中转站后台定时签到', 'ok');
+      } catch(err){ toggle.checked = !enabled; toast(relayErrorMessage(err), 'bad'); }
+      finally { toggle.disabled = false; }
     };
     if($('btnRelaySchedule')) $('btnRelaySchedule').onclick = async () => {
       const cur = ((STATE.relayData && STATE.relayData.config && STATE.relayData.config.schedule_hours) || [0, 9, 12, 21]).join(',');
       const ans = prompt('设置每日自动签到的北京时间整点（0-23，英文逗号分隔；建议保留 0,9,12,21 以覆盖 00:00 与 12:00 周期刷新）：', cur);
       if(ans === null) return;
       try {
-        STATE.relayData = await apiPost('/relay-checkins/save', {config: {schedule_hours: ans}});
+        applyRelayResponse(await apiPost('/relay-checkins/save', {config: {schedule_hours: ans}}));
         renderRelayCheckins();
         toast('已更新中转站定时签到整点', 'ok');
-      } catch(e){ toast(e.message, 'bad'); }
+      } catch(err){ toast(relayErrorMessage(err), 'bad'); }
     };
     if($('btnRelayBatchAdd')) $('btnRelayBatchAdd').onclick = () => openRelayDrawer('batch');
     if($('btnRelayQuickImport')) $('btnRelayQuickImport').onclick = () => openRelayDrawer('paste');
     if($('btnRelayAdd')) $('btnRelayAdd').onclick = () => openRelayDrawer('form');
-    if($('btnRelayRefreshAll')) $('btnRelayRefreshAll').onclick = async () => {
-      const b = $('btnRelayRefreshAll');
-      b.disabled = true; const prev = b.textContent; b.textContent = '刷新中…';
-      try {
-        const r = await apiPost('/relay-checkins/status', {});
-        STATE.relayData = Object.assign({}, STATE.relayData || {}, {summary: r.summary, sites: r.sites, history: r.history});
-        renderTasks();
-        toast('余额与状态已刷新（成功 ' + (r.succeeded || 0) + '，失败 ' + (r.failed || 0) + '）', r.failed ? 'warn' : 'ok');
-      } catch(e){ toast(e.message, 'bad'); }
-      finally { b.disabled = false; b.textContent = prev; }
+    $('btnRelayRefreshAll').onclick = () => runRelayAction(false, {});
+    $('btnRelayRunAll').onclick = () => runRelayAction(true, {});
+    $('relaySearch').oninput = renderRelayCheckins;
+    $('relayFilterSeg').onclick = e => {
+      const button = e.target.closest('[data-rfilter]');
+      if(!button) return;
+      STATE.relayFilter = button.dataset.rfilter;
+      renderRelayCheckins();
     };
-    if($('btnRelayRunAll')) $('btnRelayRunAll').onclick = async () => {
-      const b = $('btnRelayRunAll');
-      b.disabled = true; const prev = b.textContent; b.textContent = '签到执行中…';
+    $('relayCheckinGrid').onchange = async e => {
+      const toggle = e.target.closest('input[data-rtoggle]');
+      if(!toggle) return;
+      const site = STATE.relayData.sites.find(s => s.id === toggle.dataset.rtoggle);
+      if(!site) return;
+      const enabled = toggle.checked;
+      toggle.disabled = true;
       try {
-        const r = await apiPost('/relay-checkins/run', {force: false});
-        STATE.relayData = Object.assign({}, STATE.relayData || {}, {summary: r.summary, sites: r.sites, history: r.history});
-        renderTasks();
-        const lines = (r.results || []).map(x => (x.ok ? '✓ ' : '✕ ') + (x.site_name || x.site_id) + ': ' + (x.message || ''));
-        if($('taskLogBox') && lines.length) $('taskLogBox').textContent = lines.join('\n');
-        toast('全站签到完成：新签 ' + (r.succeeded || 0) + ' · 已签 ' + (r.already || 0) + (r.failed ? (' · 失败 ' + r.failed) : ''), r.failed ? 'warn' : 'ok');
-      } catch(e){ toast(e.message, 'bad'); }
-      finally { b.disabled = false; b.textContent = prev; }
+        applyRelayResponse(await apiPost('/relay-checkins/save', {
+          site:{id:site.id, config_revision:site.config_revision, enabled},
+        }));
+        renderRelayCheckins();
+        toast(relayAccountLabel(site) + (enabled ? ' 已启用自动签到' : ' 已暂停自动签到'), 'ok');
+      } catch(err){ toggle.checked = !enabled; toast(relayErrorMessage(err), 'bad'); }
+      finally { toggle.disabled = false; }
     };
-    if($('relayCheckinGrid')) $('relayCheckinGrid').onclick = async e => {
-      const emp = e.target.closest('button[data-rempty]');
-      if(emp){
-        if(emp.dataset.rempty === 'batch') return openRelayDrawer('batch');
-        if(emp.dataset.rempty === 'paste') return openRelayDrawer('paste');
-        return openRelayDrawer('form');
-      }
-      const tog = e.target.closest('input[data-rtoggle]');
-      if(tog){
-        const sid = tog.dataset.rtoggle;
-        try {
-          STATE.relayData = await apiPost('/relay-checkins/save', {site: {id: sid, enabled: tog.checked}});
-          renderRelayCheckins();
-          toast(tog.checked ? '已启用该站点自动签到' : '已暂停该站点自动签到', 'ok');
-        } catch(err){ tog.checked = !tog.checked; toast(err.message, 'bad'); }
-        return;
-      }
+    $('relayCheckinGrid').onclick = async e => {
       const btn = e.target.closest('button');
       if(!btn) return;
-      const sites = (STATE.relayData && STATE.relayData.sites) || [];
-      if(btn.dataset.rquick){
-        openRelayDrawer('paste');
-        return;
+      const action = btn.dataset;
+      if('rretry' in action) return loadTasksView();
+      if('rclear' in action){
+        STATE.relayFilter = 'all';
+        $('relaySearch').value = '';
+        return renderRelayCheckins();
       }
-      if(btn.dataset.redit){
-        const hit = sites.find(x => x.id === btn.dataset.redit);
-        if(hit) openRelayDrawer('form', hit);
-        return;
+      if(action.rempty) return openRelayDrawer(action.rempty);
+      const sites = STATE.relayData.sites;
+      if(action.rexpandGroup){
+        const expanded = STATE.relayExpanded;
+        if(expanded.has(action.rexpandGroup)) expanded.delete(action.rexpandGroup);
+        else expanded.add(action.rexpandGroup);
+        return renderRelayCheckins();
       }
-      if(btn.dataset.rdel){
-        const hit = sites.find(x => x.id === btn.dataset.rdel);
-        if(!confirm('确认删除中转站「' + ((hit && hit.name) || btn.dataset.rdel) + '」及其签到记录？')) return;
-        try {
-          STATE.relayData = await apiPost('/relay-checkins/delete', {id: btn.dataset.rdel});
-          renderTasks();
-          toast('已删除中转站', 'ok');
-        } catch(err){ toast(err.message, 'bad'); }
-        return;
+      if(action.raddAccount){
+        const origin = action.raddAccount;
+        const first = sites.find(s => relayOrigin(s) === origin);
+        const mode = STATE.relayData.capabilities.multi_account_import ? 'paste' : 'form';
+        return openRelayDrawer(mode, null, {origin, siteName:first?.name});
       }
-      if(btn.dataset.rstat || btn.dataset.rrun){
-        const sid = btn.dataset.rstat || btn.dataset.rrun;
-        const isRun = !!btn.dataset.rrun;
-        const prev = btn.textContent;
-        btn.disabled = true; btn.textContent = isRun ? '签到中…' : '查询中…';
-        try {
-          const r = await apiPost(isRun ? '/relay-checkins/run' : '/relay-checkins/status', {id: sid, force: isRun});
-          STATE.relayData = Object.assign({}, STATE.relayData || {}, {summary: r.summary, sites: r.sites, history: r.history});
-          renderTasks();
-          if($('taskLogBox')) $('taskLogBox').textContent = '[' + (r.site_name || sid) + '] ' + (r.message || '');
-          toast((r.site_name || sid) + '：' + (r.message || (r.ok ? '成功' : '失败')), r.ok ? 'ok' : (r.status === 'blocked_captcha' ? 'warn' : 'bad'));
-        } catch(err){ toast(err.message, 'bad'); }
-        finally { btn.disabled = false; btn.textContent = prev; }
-        return;
+      if(action.rrunGroup && STATE.relayData.capabilities.group_run){
+        return runRelayAction(true, {origin:action.rrunGroup});
       }
-      if(btn.dataset.rprov){
-        const hit = sites.find(x => x.id === btn.dataset.rprov);
-        if(!hit) return;
-        const apiKey = prompt('把「' + hit.name + '」接入到本网关的【聚合渠道】以统一调度它的签到余额！\n请粘贴你在该中转站创建的 API Key（sk-...，可留空稍后在聚合渠道抽屉里补填）：', '');
-        if(apiKey === null) return;
+      const id = btn.closest('[data-rid]')?.dataset.rid;
+      const hit = sites.find(s => s.id === id);
+      if(!hit) return;
+      if(action.rquick) return openRelayDrawer(STATE.relayData.capabilities.multi_account_import ? 'paste' : 'form', hit);
+      if(action.redit) return openRelayDrawer('form', hit);
+      if(action.rrun || action.rstat) return runRelayAction(!!action.rrun, {id});
+      const label = hit.name + ' · ' + relayAccountLabel(hit) + '（' + id + '）';
+      if(action.rdel){
+        if(!confirm('确认删除托管账号「' + label + '」？')) return;
         btn.disabled = true;
         try {
-          const r = await apiPost('/relay-checkins/to-provider', {id: hit.id, api_key: apiKey.trim()});
-          if(Array.isArray(r.pools)) STATE.providers = r.pools;
-          if(r.config_revision != null) syncCpRev(r.config_revision);
-          toast('已将「' + hit.name + '」接入聚合渠道（前缀 ' + ((r.pool && r.pool.prefix) || '') + '），可到「聚合渠道」页拉取模型并测通', 'ok');
-        } catch(err){ toast(err.message, 'bad'); }
+          applyRelayResponse(await apiPost('/relay-checkins/delete', {id}));
+          renderTasks();
+          toast('已删除账号 ' + label, 'ok');
+        } catch(err){ toast(relayErrorMessage(err), 'bad'); }
         finally { btn.disabled = false; }
       }
+      if(action.rprov){
+        $('relayProviderAccount').textContent = label;
+        $('relayProviderError').hidden = true;
+        $('relayProviderDialog').dataset.siteId = id;
+        $('relayProviderDialog').showModal();
+      }
+    };
+    const providerDialog = $('relayProviderDialog');
+    $('btnCancelRelayProvider').onclick = () => providerDialog.close();
+    providerDialog.onclose = () => {
+      $('relayProviderForm').reset();
+      delete providerDialog.dataset.siteId;
+    };
+    $('relayProviderForm').onsubmit = async e => {
+      e.preventDefault();
+      const id = providerDialog.dataset.siteId;
+      const button = $('btnSaveRelayProvider');
+      if(!id || button.disabled) return;
+      button.disabled = true;
+      $('relayProviderError').hidden = true;
+      try {
+        const result = await apiPost('/relay-checkins/to-provider', {
+          id, api_key:$('relayProviderKey').value.trim(), prefix:$('relayProviderPrefix').value.trim(),
+        });
+        if(Array.isArray(result.pools)) STATE.providers = result.pools;
+        if(result.config_revision != null){
+          CP_CONFIG_REV = Number(result.config_revision);
+          renderCpFreshnessUi();
+        }
+        if(providerDialog.dataset.siteId === id) providerDialog.close();
+        toast('已接入聚合渠道 ' + (result.pool?.name || id) + ' · ' + (result.pool?.prefix || '精确匹配'), 'ok');
+      } catch(err){
+        if(providerDialog.dataset.siteId === id){
+          $('relayProviderError').textContent = relayErrorMessage(err);
+          $('relayProviderError').hidden = false;
+        } else toast(relayErrorMessage(err), 'bad');
+      } finally { button.disabled = false; }
     };
 
     // Relay Drawer events
-    if($('btnCloseRelayDrawer')) $('btnCloseRelayDrawer').onclick = () => { $('relayDrawer').hidden = true; };
-    if($('btnCancelRelayDrawer')) $('btnCancelRelayDrawer').onclick = () => { $('relayDrawer').hidden = true; };
-    if($('relayDrawer')) $('relayDrawer').addEventListener('click', e => { if(e.target === $('relayDrawer')) $('relayDrawer').hidden = true; });
+    $('btnCloseRelayDrawer').onclick = closeRelayDrawer;
+    $('btnCancelRelayDrawer').onclick = closeRelayDrawer;
+    $('relayDrawer').addEventListener('click', e => { if(e.target === $('relayDrawer')) closeRelayDrawer(); });
+    $('rcImportPolicy').onclick = e => {
+      const button = e.target.closest('button[data-rpolicy]');
+      if(!button || STATE.relayContext.origin) return;
+      STATE.relayContext.policy = button.dataset.rpolicy;
+      clearRelayMatch();
+      syncRelayPolicy();
+    };
+    $('rcMatchPreview').onclick = e => {
+      const button = e.target.closest('button[data-rresolve]');
+      if(button) submitRelayImport(button.dataset.rresolve, button.dataset.targetId);
+    };
+    $('rcPasteInput').oninput = clearRelayMatch;
+    $('rcPasteAccountName').oninput = () => { $('rcAccountName').value = $('rcPasteAccountName').value; };
+    $('rcAccountName').oninput = () => { $('rcPasteAccountName').value = $('rcAccountName').value; };
     if($('rcModeTabs')) $('rcModeTabs').onclick = e => {
       const b = e.target.closest('button[data-rctab]');
       if(b) setRelayDrawerTab(b.dataset.rctab);
@@ -6836,6 +7632,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       toast('已切换为「' + p.label + '」模式' + (p.hint ? ('：' + p.hint) : ''), 'info');
     };
     if($('btnRelayDoBatch')) $('btnRelayDoBatch').onclick = async () => {
+      const ctx = STATE.relayContext;
       const raw = ($('rcBatchUrls').value || '').trim();
       if(!raw){ toast('请先粘贴至少一个中转站网址（每行一个）', 'warn'); return; }
       const b = $('btnRelayDoBatch');
@@ -6845,17 +7642,18 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         const pm = pv.startsWith('slot:') ? 'slot' : pv;
         const ps = pv.startsWith('slot:') ? pv.slice(5) : '';
         const r = await apiPost('/relay-checkins/batch-add', {urls: raw, proxy_mode: pm, proxy_slot: ps});
-        STATE.relayData = r;
-        $('relayDrawer').hidden = true;
+        applyRelayResponse(r);
+        if(ctx === STATE.relayContext) closeRelayDrawer();
         renderTasks();
         const addN = (r.added || []).length;
         const skipN = (r.skipped || []).length;
         const failN = (r.failed || []).length;
         toast('批量探测完成：新增 ' + addN + ' 个' + (skipN ? (' · 已存在跳过 ' + skipN + ' 个') : '') + (failN ? (' · 受限 ' + failN + ' 个') : ''), addN ? 'ok' : (failN ? 'warn' : 'info'));
-      } catch(err){ toast(err.message, 'bad'); }
+      } catch(err){ if(ctx === STATE.relayContext) showRelayError(err); }
       finally { b.disabled = false; b.textContent = prev; }
     };
     if($('btnRelayDetect')) $('btnRelayDetect').onclick = async () => {
+      const ctx = STATE.relayContext;
       const url = ($('rcUrl').value || '').trim();
       if(!url){ toast('请先输入中转站网址', 'warn'); return; }
       const b = $('btnRelayDetect');
@@ -6868,6 +7666,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           proxy_url: $('rcProxyUrl').value.trim(),
           insecure_tls: $('rcInsecureTls').checked,
         });
+        if(ctx !== STATE.relayContext || url !== $('rcUrl').value.trim()) return;
         if(r.name && !$('rcName').value.trim()) $('rcName').value = r.name;
         if(r.adapter) $('rcAdapter').value = r.adapter;
         if(r.api_base_url) $('rcApiBase').value = r.api_base_url;
@@ -6880,30 +7679,15 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         syncRelayFormVisibility();
         toast('已识别：' + (r.name || '') + ' · ' + (r.adapter_label || r.adapter), 'ok');
       } catch(err){
+        if(ctx !== STATE.relayContext || url !== $('rcUrl').value.trim()) return;
         $('rcDetectHint').style.display = 'block';
         $('rcDetectHint').textContent = '✕ ' + err.message;
         toast(err.message, 'bad');
       } finally { b.disabled = false; b.textContent = prev; }
     };
-    if($('btnRelayDoPaste')) $('btnRelayDoPaste').onclick = async () => {
-      const raw = ($('rcPasteInput').value || '').trim();
-      if(!raw){ toast('请先粘贴提取到的 JSON 或文本', 'warn'); return; }
-      const b = $('btnRelayDoPaste');
-      b.disabled = true; const prev = b.textContent; b.textContent = '识别导入中…';
-      try {
-        const pv = $('rcPasteProxy').value || 'system';
-        const pm = pv.startsWith('slot:') ? 'slot' : pv;
-        const ps = pv.startsWith('slot:') ? pv.slice(5) : '';
-        const r = await apiPost('/relay-checkins/import-paste', {raw_text: raw, proxy_mode: pm, proxy_slot: ps});
-        STATE.relayData = r;
-        $('relayDrawer').hidden = true;
-        renderTasks();
-        const saved = r.saved_site || {};
-        toast((r.matched_existing ? '已更新「' : '已导入「') + (saved.name || saved.base_url || '中转站') + '」凭据，可立即点「立即签到」测试！', 'ok');
-      } catch(err){ toast(err.message, 'bad'); }
-      finally { b.disabled = false; b.textContent = prev; }
-    };
+    $('btnRelayDoPaste').onclick = () => submitRelayImport(STATE.relayContext.policy, STATE.relayContext.id);
     if($('btnRelaySaveForm')) $('btnRelaySaveForm').onclick = async () => {
+      const ctx = STATE.relayContext;
       const url = ($('rcUrl').value || '').trim();
       if(!url){ toast('请输入站点网址', 'warn'); return; }
       const b = $('btnRelaySaveForm');
@@ -6911,6 +7695,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       try {
         const site = {
           id: $('rcId').value.trim() || undefined,
+          config_revision: ctx.revision,
+          account_name: $('rcAccountName').value.trim(),
           name: $('rcName').value.trim(),
           base_url: url,
           page_url: url,
@@ -6925,7 +7711,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
           refresh_token: $('rcRefreshToken').value.trim(),
           user_id: $('rcUserId').value.trim(),
           cookie: $('rcCookie').value.trim(),
-          email: $('rcEmail').disabled ? '' : $('rcEmail').value.trim(),
+          email: $('rcEmail').disabled ? undefined : ($('rcEmail').value.trim() || undefined),
           password: $('rcPassword').disabled ? '' : $('rcPassword').value.trim(),
           note: $('rcNote').value.trim(),
           custom: {
@@ -6935,11 +7721,11 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
             success_keyword: $('rcCustomKeyword').value.trim(),
           },
         };
-        STATE.relayData = await apiPost('/relay-checkins/save', {site});
-        $('relayDrawer').hidden = true;
+        applyRelayResponse(await apiPost('/relay-checkins/save', {site}));
+        if(ctx === STATE.relayContext) closeRelayDrawer();
         renderTasks();
         toast('中转站签到配置已保存', 'ok');
-      } catch(err){ toast(err.message, 'bad'); }
+      } catch(err){ if(ctx === STATE.relayContext) showRelayError(err); }
       finally { b.disabled = false; }
     };
 
@@ -7025,13 +7811,14 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       finally { b.disabled = false; }
     };
 
-    $('btnAddProv').onclick = () => openProvModal(null, -1);
+    $('provSearch').oninput = renderProviderCards;
+    $('btnAddProv').onclick = () => openProvModal(null);
     $('provPresetBar').onclick = e => {
       if(e.target.closest('[data-preset-more]')){ STATE.showAllPresets = !STATE.showAllPresets; renderProviders(); return; }
       const b = e.target.closest('button[data-preset]');
       if(!b) return;
       const tpl = PROVIDER_PRESETS[Number(b.dataset.preset)];
-      if(tpl) openProvModal(Object.assign({}, tpl), -1);
+      if(tpl) openProvModal({...tpl});
     };
     if($('btnCloseProvDrawer')) $('btnCloseProvDrawer').onclick = () => { $('provDrawer').hidden = true; };
     if($('btnCancelProvDrawer')) $('btnCancelProvDrawer').onclick = () => { $('provDrawer').hidden = true; };
@@ -7086,7 +7873,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         const r = await apiPost('/egg/detect-protocol', {
           base_url,
           api_key: (firstK.api_key || '').trim(),
-          pool_id: ($('pvId').value || '').trim(),
+          pool_id: STATE.editProvId || '',
           key_id: firstK.id || '',
           insecure_tls: $('pvInsecureTls').checked,
           test_model: ($('pvDetectModel').value || '').trim(),
@@ -7108,8 +7895,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       finally { btn.disabled = false; btn.textContent = '检测协议'; }
     };
     if($('btnPvFetchModels')) $('btnPvFetchModels').onclick = async () => {
-      const id = ($('pvId').value || '').trim();
-      if(!id || STATE.editProvIdx < 0){ toast('请先保存该渠道后再拉取模型列表', 'warn'); return; }
+      const id = STATE.editProvId;
+      if(!id){ toast('请先保存该渠道后再拉取模型列表', 'warn'); return; }
       const btn = $('btnPvFetchModels');
       btn.disabled = true; btn.textContent = '拉取中…';
       try {
@@ -7125,9 +7912,9 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       finally { btn.disabled = false; btn.textContent = '拉取并合并模型'; }
     };
     if($('btnPvProbeModels')) $('btnPvProbeModels').onclick = async () => {
-      const id = ($('pvId').value || '').trim();
+      const id = STATE.editProvId;
       const models = $('pvModels').value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
-      if(!id || STATE.editProvIdx < 0){ toast('请先保存该渠道后再逐个测活模型', 'warn'); return; }
+      if(!id){ toast('请先保存该渠道后再逐个测活模型', 'warn'); return; }
       if(!models.length){ toast('请先填写或拉取要检测的模型', 'warn'); return; }
       const btn = $('btnPvProbeModels');
       btn.disabled = true; btn.textContent = '已派发任务…';
@@ -7280,10 +8067,16 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         keys: keysPayload,
       };
       const next = STATE.providers.slice();
-      if(STATE.editProvIdx >= 0) next[STATE.editProvIdx] = entry;
-      else {
-        const dup = next.findIndex(x => x.id === id);
-        if(dup >= 0) next[dup] = entry; else next.push(entry);
+      if(STATE.editProvId != null){
+        const index = next.findIndex(p => p.id === STATE.editProvId);
+        if(index < 0){ toast('该渠道已被删除，请刷新后重试', 'warn'); return; }
+        if(id !== STATE.editProvId && next.some(p => p.id === id)){
+          toast('渠道 ID 已被占用，请使用其他 ID', 'warn'); return;
+        }
+        next[index] = entry;
+      } else {
+        if(next.some(p => p.id === id)){ toast('渠道 ID 已存在，请打开该渠道编辑', 'warn'); return; }
+        next.push(entry);
       }
       const ok = await saveProvidersList(next, '渠道「' + entry.name + '」已保存');
       if(ok) $('provDrawer').hidden = true;
@@ -7317,21 +8110,24 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       if(cp){ copyText(cp.dataset.copyId, '已复制模型名：' + cp.dataset.copyId); return; }
       const ch = e.target.closest('button[data-pchat]');
       if(ch){ openPlayground(ch.dataset.pchat); return; }
+      const id = e.target.closest('[data-pid]')?.dataset.pid;
+      const item = STATE.providers.find(p => p.id === id);
+      if(!item) return;
       const t = e.target.closest('button[data-ptest]');
       if(t){
-        const idx = Number(t.dataset.ptest);
-        const item = STATE.providers[idx];
-        if(!item) return;
         t.disabled = true; t.textContent = '拉取中…';
         try {
           const r = await apiPost('/egg/test', {id: item.id});
           const res = (r.results && r.results[0]) || {};
           STATE.provTestMap[item.id] = {ok: !!res.ok, latency_ms: res.latency_ms, error: res.error || ''};
           if(res.ok && Array.isArray(res.models)){
-            const curModels = Array.isArray(item.models) ? item.models : [];
-            const mergedModels = Array.from(new Set(curModels.concat(res.models)));
             const next = STATE.providers.slice();
-            next[idx] = Object.assign({}, item, {models: mergedModels});
+            const idx = next.findIndex(p => p.id === id);
+            if(idx < 0 || next[idx].base_url !== item.base_url){
+              toast('渠道已变更，请重新测通', 'warn'); return;
+            }
+            const mergedModels = [...new Set([...(next[idx].models || []), ...res.models])];
+            next[idx] = {...next[idx], models:mergedModels};
             await saveProvidersList(next, '测通成功' + (res.latency_ms != null ? ('（' + res.latency_ms + 'ms）') : '') + '！合并后共 ' + mergedModels.length + ' 个模型');
           } else {
             renderProviders();
@@ -7342,22 +8138,25 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         return;
       }
       const ed = e.target.closest('button[data-pedit]');
-      if(ed){ const i = Number(ed.dataset.pedit); openProvModal(STATE.providers[i], i); return; }
+      if(ed){ openProvModal(item, true); return; }
       const dl = e.target.closest('button[data-pdel]');
       if(dl){
-        const i = Number(dl.dataset.pdel);
-        if(!confirm('确认删除渠道「' + (STATE.providers[i].name || STATE.providers[i].id) + '」？')) return;
-        const next = STATE.providers.slice(); next.splice(i, 1);
+        if(!confirm('确认删除渠道「' + (item.name || id) + '」？')) return;
+        const next = STATE.providers.filter(p => p.id !== id);
         await saveProvidersList(next, '渠道已删除');
       }
     };
     $('provGrid').addEventListener('change', async e => {
       const sw = e.target.closest('input[data-ptoggle]');
       if(!sw) return;
-      const i = Number(sw.dataset.ptoggle);
+      const id = sw.closest('[data-pid]').dataset.pid;
       const next = STATE.providers.slice();
-      next[i] = Object.assign({}, next[i], {enabled: sw.checked});
-      await saveProvidersList(next, sw.checked ? '已启用渠道' : '已停用渠道');
+      const index = next.findIndex(p => p.id === id);
+      if(index < 0){ renderProviders(); return; }
+      next[index] = {...next[index], enabled:sw.checked};
+      sw.disabled = true;
+      const ok = await saveProvidersList(next, sw.checked ? '已启用渠道' : '已停用渠道');
+      if(!ok){ sw.checked = !sw.checked; sw.disabled = false; }
     });
 
     // Models
@@ -7452,7 +8251,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const credV = Number(col.dataset.tcred || 0);
       ttip.innerHTML = '<b>' + esc(col.dataset.tlabel) + '</b> · 积分 <b>' + fmtCred(credV) + '</b>' +
         ' · 调用 ' + fmt(col.dataset.treq) + ' 次' +
-        (errN ? ' · <span style="color:var(--bad)">失败 ' + fmt(errN) + '</span>' : '') +
+        (errN ? ' · <span style="color:var(--bad-ink)">失败 ' + fmt(errN) + '</span>' : '') +
         '<div class="tt-sub">Token ' + fmtShort(col.dataset.ttok) + ' (' + fmt(col.dataset.ttok) + ')</div>';
       ttip.style.left = x.toFixed(0) + 'px';
       ttip.style.top = y.toFixed(0) + 'px';
@@ -7590,6 +8389,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const hit = STATE.aliasRows.find(x => x.from === f);
       if(hit) hit.to = t;
       else STATE.aliasRows.push({from: f, to: t});
+      markSettingsDirty('aliases');
       $('modalSandbox').hidden = true;
       goTab('settings');
       renderAliases();
@@ -7779,22 +8579,21 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     $('btnNewKey').onclick = () => {
       const rnd = 'sk-wb-' + Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2,'0')).join('');
       STATE.keyRows.push({id: '', name: '新客户端', key: rnd, masked: '', realm: '', enabled: true, models: [], accounts: []});
-      renderSettings();
+      markSettingsDirty('keys');
+      renderKeyRows();
     };
-    $('keysList').addEventListener('input', e => {
+    function editKeyField(e){
       const row = e.target.closest('.key-row');
-      if(!row) return;
+      const field = e.target.dataset.kfield;
+      if(!row || !field) return;
       const item = STATE.keyRows[Number(row.dataset.kidx)];
-      if(item && e.target.dataset.kfield) item[e.target.dataset.kfield] = e.target.value;
-    });
-    $('keysList').addEventListener('change', e => {
-      const row = e.target.closest('.key-row');
-      if(!row) return;
-      const item = STATE.keyRows[Number(row.dataset.kidx)];
-      if(!item) return;
-      if(e.target.dataset.kfield === 'enabled') item.enabled = e.target.checked;
-      else if(e.target.dataset.kfield === 'realm') item.realm = e.target.value;
-    });
+      const value = field === 'enabled' ? e.target.checked : e.target.value;
+      if(!item || item[field] === value) return;
+      item[field] = value;
+      markSettingsDirty('keys');
+    }
+    $('keysList').addEventListener('input', editKeyField);
+    $('keysList').addEventListener('change', editKeyField);
     $('keysList').addEventListener('click', async e => {
       const ld = e.target.closest('button[data-kledger]');
       if(ld){ openKeyDrawer(ld.dataset.kledger); return; }
@@ -7817,7 +8616,8 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
       const idx = Number(b.dataset.kdel);
       const removed = STATE.keyRows.splice(idx, 1)[0];
       if(removed && removed.id) STATE.deletedKeyIds.push(removed.id);
-      renderSettings();
+      markSettingsDirty('keys');
+      renderKeyRows();
     });
     $('btnSaveKeys').onclick = async () => {
       const payload = STATE.keyRows.map(r => ({
@@ -7827,7 +8627,7 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
         daily_token_limit: parseInt(r.daily_token_limit || 0, 10) || 0,
         enabled: r.enabled !== false, key: (r.key || '').trim(),
       }));
-      await runAndReport($('btnSaveKeys'), '/settings/save', {
+      await saveSettingsDraft('keys', $('btnSaveKeys'), {
         api_keys: payload, deleted_api_key_ids: STATE.deletedKeyIds.slice()
       }, 'API Key 已保存');
     };
@@ -7861,27 +8661,32 @@ body.dense .prov-card,body.dense .task-card{padding:12px 14px;gap:8px}
     });
     $('btnNewAlias').onclick = () => {
       STATE.aliasRows.push({from: '', to: ''});
+      markSettingsDirty('aliases');
       renderAliases();
     };
     $('aliasesList').addEventListener('input', e => {
       const row = e.target.closest('.alias-row');
       if(!row) return;
       const item = STATE.aliasRows[Number(row.dataset.aidx)];
-      if(item && e.target.dataset.afield) item[e.target.dataset.afield] = e.target.value;
+      if(item && e.target.dataset.afield){
+        item[e.target.dataset.afield] = e.target.value;
+        markSettingsDirty('aliases');
+      }
     });
     $('aliasesList').addEventListener('click', e => {
       const dl = e.target.closest('button[data-adel]');
       if(!dl) return;
       STATE.aliasRows.splice(Number(dl.dataset.adel), 1);
+      markSettingsDirty('aliases');
       renderAliases();
     });
     $('btnSaveAliases').onclick = async () => {
-      const map = {};
+      const map = Object.create(null);
       STATE.aliasRows.forEach(r => {
         const k = (r.from || '').trim(), v = (r.to || '').trim();
         if(k && v) map[k] = v;
       });
-      await runAndReport($('btnSaveAliases'), '/settings/save', {model_aliases: map}, '模型别名映射已保存');
+      await saveSettingsDraft('aliases', $('btnSaveAliases'), {model_aliases: map}, '模型别名映射已保存');
     };
 
     // Security & Session

@@ -107,6 +107,37 @@ check("deepseek-v4-pro-preview also stays CN-exclusive",
       P.exclusive_realm("deepseek-v4-pro-preview"))
 
 print()
+print("[4b] the default exit follows the gate, without the old minimax wildcard")
+
+import wb_catalog as C
+
+saved_realm = P.CURRENT_REALM
+try:
+    for default in ("intl", "cn"):
+        P.CURRENT_REALM = default
+        for mid in ("minimax-m3.1-flash", "minimax-m9-future", ""):
+            got = P.detect_model_realm(mid)
+            check("%r follows the %s default" % (mid, default), got == default, got)
+        for mid in ("minimax-m3", "MiniMax-M2.7", "deepseek-v4-pro-0813"):
+            got = P.detect_model_realm(mid)
+            check("%r still defaults to cn under %s" % (mid, default), got == "cn", got)
+        got = P.detect_model_realm("gpt-5.6-terra")
+        check("gpt-5.6-terra still defaults to intl under %s" % default,
+              got == "intl", got)
+    P.CURRENT_REALM = "intl"
+    loose = sorted(m for m in P.CN_EXCLUSIVE if P.detect_model_realm(m) != "cn")
+    check("every CN-exclusive model except glm-5v-turbo defaults to cn",
+          set(loose) <= {"glm-5v-turbo"}, loose)
+    def _ids(models):
+        return {str(m.get("id") or "").lower() for m in models} - {""}
+    intl_only = _ids(C.STATIC_INTL_MODELS) - _ids(C.STATIC_CN_MODELS)
+    routed = sorted(m for m in intl_only if P.detect_model_realm(m) == "cn")
+    check("no model listed only in the intl catalogue defaults to cn",
+          bool(intl_only) and routed == [], routed)
+finally:
+    P.CURRENT_REALM = saved_realm
+
+print()
 print("[5] the background rewrite remains independent")
 
 body = {"model": "gpt-5.6-terra"}

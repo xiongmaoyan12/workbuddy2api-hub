@@ -26,9 +26,10 @@ import heapq
 import http.client
 import io
 import ipaddress
-from collections import deque
+from collections import OrderedDict, deque
 import re
 import atexit
+import contextlib
 import json
 import os
 import queue
@@ -226,27 +227,6 @@ def restart_hint():
     """Launcher that stops every running copy first."""
     return "restart-wb-proxy.bat" if IS_WINDOWS else "./restart-wb-proxy.sh"
 CURRENT_REALM = os.environ.get("WB_PROXY_DEFAULT_REALM", "intl")
-def detect_model_realm(model_id):
-    if not model_id:
-        return CURRENT_REALM
-    m = str(model_id).lower()
-    intl_only = {
-        "gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna",
-        "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
-        "gemini-3.8-flash", "gemini-3.5-flash",
-        "grok-4.7"
-    }
-    if m in intl_only or any(m.startswith(p) for p in ("gpt-", "gemini-")):
-        return "intl"
-    cn_only = {
-        "deepseek-v4-pro", "minimax-m3", "minimax-m2.7", "minimax-m2.5",
-        "glm-5.1", "glm-5.0-turbo", "glm-4.6v",
-        "kimi-k3-1", "kimi-k2.7", "kimi-k2-thinking",
-        "hy3-x", "hy4-preview-dev", "hy4-preview-x"
-    }
-    if m in cn_only or any(m.startswith(p) for p in ("minimax-", "deepseek-v4-pro")):
-        return "cn"
-    return CURRENT_REALM
 # glm-5.3-flash was listed as cn-only, but the international exit serves it:
 # an official intl account posting to www.workbuddy.ai gets HTTP 200, and the
 # intl desktop client ships it in its own model list. Only deepseek-v4-pro
@@ -277,6 +257,31 @@ def exclusive_realm(model_id):
     if m in CN_EXCLUSIVE or m.startswith(CN_EXCLUSIVE_PREFIXES):
         return "cn"
     return ""
+# Default exit for a request that names none (no key binding, X-Realm header
+# or ?realm=). Derived from the gate above instead of a second hand-written
+# list: the old copy inside detect_model_realm disagreed with CN_EXCLUSIVE on
+# six ids and still carried the "minimax-" wildcard that #618 removed from the
+# gate, so minimax-m3.1-flash, an intl catalogue model, defaulted to cn.
+#   - glm-5v-turbo is the one gate member left out, because it never defaulted
+#     to cn. The CHANGELOG entry that freed kimi-k2.8-preview notes that it,
+#     glm-5.1 and minimax-m3 also work on intl; re-checking the gate is a
+#     separate change, so each of them keeps the default it had.
+#   - The five additions are listed in the cn catalogue only. They default to
+#     cn, but the gate does not refuse them on intl.
+CN_DEFAULT_ROUTE = (CN_EXCLUSIVE - {"glm-5v-turbo"}) | {
+    "minimax-m2.7", "minimax-m2.5", "glm-5.0-turbo", "glm-4.6v",
+    "kimi-k2-thinking",
+}
+def detect_model_realm(model_id):
+    """Exit for a request that names none: "intl", "cn" or CURRENT_REALM."""
+    if not model_id:
+        return CURRENT_REALM
+    m = str(model_id).lower()
+    if m in INTL_EXCLUSIVE or m.startswith(INTL_EXCLUSIVE_PREFIXES):
+        return "intl"
+    if m in CN_DEFAULT_ROUTE or m.startswith(CN_EXCLUSIVE_PREFIXES):
+        return "cn"
+    return CURRENT_REALM
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 def install_console_close_handler():
@@ -1224,6 +1229,79 @@ class BodyTooLarge(Exception):
         self.length = length
 class BadJSON(Exception):
     """Raised when a request body is present but not a JSON object."""
+class BodyBudgetBusy(Exception):
+    """Raised when WB_BODY_MEMORY_BUDGET_MB stays full for the whole wait."""
+    def __init__(self, length):
+        super(BodyBudgetBusy, self).__init__(length)
+        self.length = length
+# 请求体读取阶段的内存总预算（WB_BODY_MEMORY_BUDGET_MB，单位 MB，默认 0 = 关闭）。
+# MAX_PAYLOAD_BYTES 只限单个请求；读 body 发生在 chat 信号量之前、线程数又没有
+# 上限，几个并发大 body 合起来仍能耗尽小内存设备。开启后，正在读取的 body 按声明
+# 长度（chunked 按单请求上限）从这份预算里预留，读完并解析完立即归还；预算不够时
+# 按到达顺序排队，最多等 WB_CHAT_SLOT_WAIT 秒，等不到回 503 并断开。这里不碰 chat
+# 信号量（见 MAX_PAYLOAD_BYTES 上方的权衡），401 与按 Content-Length 判定的 413
+# 照旧在排队之前返回。代价与边界：
+#   - bytes、decode 出的 str 与解析出的对象会同时存在，这一阶段的瞬时峰值约为
+#     预算的 3 倍；解析后的对象随请求存活，不计入预算。
+#   - 慢客户端会一直占着自己那份预算，结果是别的请求等满后收到 503，而不是 OOM。
+#   - 比整份预算还大的 body 等预算全空后单独通过（仍受 MAX_PAYLOAD_BYTES 约束）。
+# 小内存设备（如 2GB 路由器）可设 64 左右。
+try:
+    BODY_MEMORY_BUDGET_BYTES = max(0, int(os.environ.get("WB_BODY_MEMORY_BUDGET_MB") or 0)) * 1024 * 1024
+except ValueError:
+    BODY_MEMORY_BUDGET_BYTES = 0
+class BodyMemoryBudget(object):
+    """Byte budget shared by request bodies while they are read and parsed.
+
+    Waiters are served in arrival order, so a large body is not starved by a
+    stream of small ones. A body larger than the whole budget runs alone once
+    the budget is empty. A limit of 0 turns the budget off.
+    """
+    def __init__(self, limit):
+        self.limit = max(0, int(limit or 0))
+        self.used = 0
+        self._cond = threading.Condition()
+        self._waiting = deque()
+    def take(self, nbytes, timeout):
+        """Reserve nbytes. Returns the bytes held (0 when off), None on timeout."""
+        if self.limit <= 0 or nbytes <= 0:
+            return 0
+        need = min(int(nbytes), self.limit)
+        ticket = object()
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        with self._cond:
+            self._waiting.append(ticket)
+            try:
+                while (self._waiting[0] is not ticket
+                       or self.used + need > self.limit):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return None
+                    self._cond.wait(remaining)
+                self.used += need
+                return need
+            finally:
+                # Leaving the queue may make someone else its head.
+                self._waiting.remove(ticket)
+                self._cond.notify_all()
+    def give(self, nbytes):
+        """Return what take() reserved."""
+        if not nbytes:
+            return
+        with self._cond:
+            self.used -= nbytes
+            self._cond.notify_all()
+    @contextlib.contextmanager
+    def hold(self, nbytes, timeout):
+        """take() for the length of a with-block; BodyBudgetBusy on timeout."""
+        taken = self.take(nbytes, timeout)
+        if taken is None:
+            raise BodyBudgetBusy(nbytes)
+        try:
+            yield taken
+        finally:
+            self.give(taken)
+_body_budget = BodyMemoryBudget(BODY_MEMORY_BUDGET_BYTES)
 # CORS is only needed by browser-based chat clients that call the OpenAI-style
 # API from another origin. Management routes (accounts, settings, usage,
 # scheduler, panel) serve the dashboard, which is same-origin, so they get no
@@ -1986,7 +2064,8 @@ def _perf_block(vals):
         "max": max(vals),
         "samples": count,
     }
-_perf_cache = {}
+_PERF_CACHE_MAX = 32
+_perf_cache = OrderedDict()
 _perf_lock = threading.Lock()
 
 
@@ -2025,9 +2104,13 @@ def perf_stats(sample=5000, realm=None, ttl=None, range=None, since=None, until=
     with _perf_lock:
         hit = _perf_cache.get(key)
         if hit is not None and (now - hit[0]) < ttl:
+            _perf_cache.move_to_end(key)
             return hit[1]
         data = _perf_stats_incremental(key, key[0], r, lo, hi)
         _perf_cache[key] = (time.time(), data)
+        _perf_cache.move_to_end(key)
+        while len(_perf_cache) > _PERF_CACHE_MAX:
+            _perf_cache.popitem(last=False)
     return data
 
 
@@ -13890,12 +13973,12 @@ def _normalize_stream_tool_calls(delta, active_ids):
                     tc["id"] = active_ids[idx]
 
 
-def clean_chunk(raw):
-    """Drop the empty noise fields the WorkBuddy gateway pads deltas with."""
-    try:
-        obj = json.loads(raw)
-    except Exception:
-        return raw
+def clean_chunk_obj(obj):
+    """Drop the empty noise fields the WorkBuddy gateway pads deltas with.
+
+    Works in place on a parsed chunk. Returns None when the frame is only
+    noise and should not be sent, else whether anything was changed.
+    """
     changed = False
     if isinstance(obj.get("usage"), dict):
         before = dict(obj["usage"])
@@ -13930,8 +14013,18 @@ def clean_chunk(raw):
                 delta.pop(key)
                 changed = True
         if not delta and not choice.get("finish_reason"):
-            return ""
-    return json.dumps(obj, ensure_ascii=False) if changed else raw
+            return None
+    return changed
+def clean_chunk(raw):
+    """clean_chunk_obj() for a JSON frame: "" to drop it, else the frame text."""
+    try:
+        obj = json.loads(raw)
+    except Exception:
+        return raw
+    result = clean_chunk_obj(obj)
+    if result is None:
+        return ""
+    return json.dumps(obj, ensure_ascii=False) if result else raw
 def _strip_empty_fc(obj):
     """PATCHED-BY-OPS: 递归剔除空 function_call 占位（Responses/chat 通用）。"""
     changed = False
@@ -21703,82 +21796,54 @@ def _anthropic_messages_enabled():
 # Per-key concurrency tracking (#359)
 # ---------------------------------------------------------------------------
 _key_active_concurrency = {}
-_key_concurrency_lock = threading.Lock()
-# 补丁：per-key 并发排队用的信号量。上游只在超限时直接拒绝，客户端会瞬间拿到
-# 429；这里改成有界等待，和用户批准的行为对齐（WB_CHAT_SLOT_WAIT 秒后仍未
-# 拿到才拒绝）。字典按 key id 懒创建，信号量初值在首次拿到 limit 时绑定。
-_key_semaphores = {}
-_key_semaphore_lock = threading.Lock()
+_key_slots = threading.Condition()
+_key_waiters = {}
+
 
 def _acquire_key_slot(key_entry):
-    """Try to acquire a concurrency slot for key_entry. Returns (ok, current, limit).
-
-    补丁：并发占满时不再立即返回 False（客户端会瞬间吃到 429），改用有界信号量
-    排队，最多等 CHAT_SLOT_WAIT_SECONDS 秒。limit 变化时按新值重建信号量。
-    """
-    if not isinstance(key_entry, dict):
+    """Wait against the live count. A lower ceiling must drain old work first."""
+    if not isinstance(key_entry, dict) or not key_entry.get("id"):
         return True, 0, 0
-    k_id = key_entry.get("id")
-    if not k_id:
-        return True, 0, 0
+    key_id = key_entry["id"]
     limit = int(key_entry.get("concurrency_limit") or 0)
-    if limit <= 0:
-        return True, 0, 0
-    with _key_concurrency_lock:
-        current = _key_active_concurrency.get(k_id, 0)
-    with _key_semaphore_lock:
-        entry = _key_semaphores.get(k_id)
-        if entry is None or entry[0] != limit:
-            if entry is not None:
-                # limit 被改小：按已占用的数量初始化，避免凭空多出配额
-                sem = threading.BoundedSemaphore(max(1, limit))
-                for _ in range(min(current, limit)):
-                    try:
-                        sem.acquire(blocking=False)
-                    except Exception:
-                        pass
-            else:
-                sem = threading.BoundedSemaphore(max(1, limit))
-                for _ in range(current):
-                    try:
-                        sem.acquire(blocking=False)
-                    except Exception:
-                        pass
-            entry = [limit, sem]
-            _key_semaphores[k_id] = entry
-        sem = entry[1]
-    acquired = sem.acquire(timeout=CHAT_SLOT_WAIT_SECONDS)
-    with _key_concurrency_lock:
-        if acquired:
-            _key_active_concurrency[k_id] = _key_active_concurrency.get(k_id, 0) + 1
-            return True, _key_active_concurrency[k_id], limit
-        return False, _key_active_concurrency.get(k_id, 0), limit
+    with _key_slots:
+        # Concurrent waiters share the latest limit observed for this key.
+        state = _key_waiters.setdefault(key_id, {"limit": limit, "waiting": 0})
+        if state["limit"] != limit:
+            state["limit"] = limit
+            _key_slots.notify_all()
+        if limit <= 0:
+            if not state["waiting"]:
+                _key_waiters.pop(key_id)
+            return True, 0, 0
+        state["waiting"] += 1
+        try:
+            available = _key_slots.wait_for(
+                lambda: state["limit"] <= 0 or _key_active_concurrency.get(key_id, 0) < state["limit"],
+                timeout=CHAT_SLOT_WAIT_SECONDS,
+            )
+            current = _key_active_concurrency.get(key_id, 0)
+            if available:
+                current += 1
+                _key_active_concurrency[key_id] = current
+            return available, current, state["limit"]
+        finally:
+            state["waiting"] -= 1
+            if not state["waiting"]:
+                _key_waiters.pop(key_id)
+
 
 def _release_key_slot(key_entry):
-    """Release a concurrency slot for key_entry.（补丁：同时归还信号量）"""
-    if not isinstance(key_entry, dict):
+    if not isinstance(key_entry, dict) or int(key_entry.get("concurrency_limit") or 0) <= 0:
         return
-    k_id = key_entry.get("id")
-    if not k_id:
-        return
-    limit = int(key_entry.get("concurrency_limit") or 0)
-    if limit <= 0:
-        return
-    with _key_concurrency_lock:
-        current = _key_active_concurrency.get(k_id, 0)
+    key_id = key_entry.get("id")
+    with _key_slots:
+        current = _key_active_concurrency.get(key_id, 0)
         if current > 1:
-            _key_active_concurrency[k_id] = current - 1
+            _key_active_concurrency[key_id] = current - 1
         else:
-            _key_active_concurrency.pop(k_id, None)
-    with _key_semaphore_lock:
-        entry = _key_semaphores.get(k_id)
-        sem = entry[1] if entry else None
-    if sem is not None:
-        try:
-            sem.release()
-        except ValueError:
-            # 释放次数超过初值（limit 被调小过），忽略即可，不能让异常打断请求收尾
-            pass
+            _key_active_concurrency.pop(key_id, None)
+        _key_slots.notify_all()
 
 # 面板上「不带参数」的 POST 按钮：按钮会带一个 `{}` body，而路由从不解析它。
 # 这些 body 必须在分发前排空 —— 否则那 2 个字节留在 socket 里，同一条 keep-alive
@@ -22059,6 +22124,7 @@ class Handler(BaseHTTPRequestHandler):
             # The client announced a body we refuse (413). The caller writes the
             # response first, then uses _drain_rejected_body() to make that
             # response survive the peer's remaining upload (issue #799).
+            self.close_connection = True
             return
         remaining = length
         try:
@@ -23183,7 +23249,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get_relay_checkins(self):
         """``GET /relay-checkins``：返回脱敏后的外部中转站自动签到列表、摘要、历史与代理槽位。"""
-        data = wb_relay_checkin.load_public(ACCOUNTS_DIR)
+        try:
+            data = wb_relay_checkin.load_public(ACCOUNTS_DIR)
+        except wb_relay_checkin.RelayConfigCorrupt as exc:
+            return self._json(503, {"error": {"code": "relay_config_corrupt", "message": str(exc)}})
         try:
             slots = wb_settings.proxy_slots(ACCOUNTS_DIR)
             data["proxy_slots"] = [
@@ -23200,17 +23269,28 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_expect_continue()
             self._discard_body()
             return self._error(401, "panel password required", "invalid_request_error")
-        cl = int(self.headers.get("Content-Length") or 0) if self.headers else 0
-        te = (self.headers.get("Transfer-Encoding") or "").strip() if self.headers else ""
-        if cl == 0 and not te:
-            payload = {}
-        else:
-            payload = self._payload_or_error()
+        try:
+            payload = self._payload_or_error(allow_list=True)
             if payload is None:
                 return
             if not isinstance(payload, dict):
-                return self._error(400, "expected a JSON object", "invalid_request_error")
+                raise ValueError("expected a JSON object")
+            return self._relay_action(path, payload)
+        except wb_relay_checkin.RelayConfigCorrupt as exc:
+            return self._json(503, {"error": {"code": "relay_config_corrupt", "message": str(exc)}})
+        except wb_relay_checkin.RelayConflict as exc:
+            return self._json(409, {"error": {"code": exc.code, "message": str(exc),
+                                              "candidates": exc.candidates}})
+        except wb_control_plane.ControlPlaneError as exc:
+            return self._cp_error(exc)
+        except KeyError as exc:
+            return self._error(404, str(exc), "invalid_request_error")
+        except ValueError as exc:
+            return self._error(400, str(exc), "invalid_request_error")
+        except OSError:
+            return self._error(503, "中转站配置暂时无法读写")
 
+    def _relay_action(self, path, payload):
         if path == "/relay-checkins/detect":
             res = wb_relay_checkin.detect_site(
                 payload.get("url") or "",
@@ -23222,139 +23302,89 @@ class Handler(BaseHTTPRequestHandler):
             )
             return self._json(200 if res.get("ok") else 400, res)
 
-        if path == "/relay-checkins/save":
-            try:
-                res = wb_relay_checkin.save_site(ACCOUNTS_DIR, payload)
-                if SCHEDULER:
-                    try:
-                        SCHEDULER._reload_schedule()
-                    except Exception:
-                        pass
-                return self._json(200, res)
-            except ValueError as exc:
-                return self._error(400, str(exc), "invalid_request_error")
-
-        if path == "/relay-checkins/delete":
-            try:
-                res = wb_relay_checkin.delete_site(ACCOUNTS_DIR, payload.get("id") or "")
-                if SCHEDULER:
-                    try:
-                        SCHEDULER._reload_schedule()
-                    except Exception:
-                        pass
-                return self._json(200, res)
-            except KeyError as exc:
-                return self._error(404, str(exc), "invalid_request_error")
-            except ValueError as exc:
-                return self._error(400, str(exc), "invalid_request_error")
-
-        if path == "/relay-checkins/import-paste":
-            try:
-                res = wb_relay_checkin.import_from_paste(
-                    ACCOUNTS_DIR,
-                    payload.get("raw_text") or payload.get("text") or "",
-                    proxy_mode=payload.get("proxy_mode") or "system",
-                    proxy_slot=payload.get("proxy_slot") or "",
-                    proxy_url=payload.get("proxy_url") or "",
-                )
-                if SCHEDULER:
-                    try:
-                        SCHEDULER._reload_schedule()
-                    except Exception:
-                        pass
-                return self._json(200, res)
-            except ValueError as exc:
-                return self._error(400, str(exc), "invalid_request_error")
-
-        if path == "/relay-checkins/batch-add":
-            try:
-                res = wb_relay_checkin.batch_add_urls(
-                    ACCOUNTS_DIR,
-                    payload.get("urls") if "urls" in payload else (payload.get("raw_text") or ""),
-                    proxy_mode=payload.get("proxy_mode") or "system",
-                    proxy_slot=payload.get("proxy_slot") or "",
-                    proxy_url=payload.get("proxy_url") or "",
-                    insecure_tls=bool(payload.get("insecure_tls")),
-                )
-                if SCHEDULER:
-                    try:
-                        SCHEDULER._reload_schedule()
-                    except Exception:
-                        pass
-                return self._json(200, res)
-            except ValueError as exc:
-                return self._error(400, str(exc), "invalid_request_error")
-
-        if path == "/relay-checkins/status":
+        if path in ("/relay-checkins/status", "/relay-checkins/run"):
             sid = str(payload.get("id") or "").strip()
+            checkin = path == "/relay-checkins/run"
+            force = bool(payload.get("force", bool(sid))) if checkin else False
             if sid:
-                r = wb_relay_checkin.run_site(ACCOUNTS_DIR, sid, do_checkin=False, trigger="manual")
-                pub = wb_relay_checkin.load_public(ACCOUNTS_DIR)
-                r["summary"] = pub["summary"]
-                r["sites"] = pub["sites"]
-                r["history"] = pub["history"]
-                return self._json(200, r)
-            res = wb_relay_checkin.run_all(
-                ACCOUNTS_DIR, do_checkin=False, trigger="manual", force=True,
-                logger=lambda m: log(m, tag="tasks"),
-            )
-            return self._json(200, res)
-
-        if path == "/relay-checkins/run":
-            sid = str(payload.get("id") or "").strip()
-            force = bool(payload.get("force", bool(sid)))
-            if sid:
-                r = wb_relay_checkin.run_site(ACCOUNTS_DIR, sid, do_checkin=True, trigger="manual", force=force)
-                log(f"[中转站签到] {r.get('site_name') or sid}: {r.get('message') or ''}", tag="tasks")
-                pub = wb_relay_checkin.load_public(ACCOUNTS_DIR)
-                r["summary"] = pub["summary"]
-                r["sites"] = pub["sites"]
-                r["history"] = pub["history"]
-                return self._json(200, r)
-            res = wb_relay_checkin.run_all(
-                ACCOUNTS_DIR, do_checkin=True, trigger="manual", force=force,
-                logger=lambda m: log(m, tag="tasks"),
-            )
-            return self._json(200, res)
+                if "site_ids" in payload or "origin" in payload:
+                    raise ValueError("use either id or group filters")
+                result = wb_relay_checkin.run_site(ACCOUNTS_DIR, sid, do_checkin=checkin,
+                                                   trigger="manual", force=force)
+                if checkin:
+                    log(f"[中转站签到] {sid}: {result.get('status') or 'error'}", tag="tasks")
+                result.update(wb_relay_checkin.load_public(ACCOUNTS_DIR))
+            else:
+                if any(field in payload and payload[field] is None for field in ("site_ids", "origin")):
+                    raise ValueError("invalid group filter")
+                result = wb_relay_checkin.run_all(
+                    ACCOUNTS_DIR, do_checkin=checkin, trigger="manual", force=force,
+                    logger=lambda m: log(m, tag="tasks"), site_ids=payload.get("site_ids"),
+                    origin=payload.get("origin"),
+                )
+            return self._json(200, result)
 
         if path == "/relay-checkins/to-provider":
-            sid = str(payload.get("id") or "").strip()
-            if not sid:
-                return self._error(400, "id required", "invalid_request_error")
-            try:
-                pool_item = wb_relay_checkin.build_egg_pool_payload(
-                    ACCOUNTS_DIR, sid,
-                    api_key=payload.get("api_key") or "",
-                    prefix=payload.get("prefix") or "",
-                )
-            except KeyError as exc:
-                return self._error(404, str(exc), "invalid_request_error")
-            cur = wb_egg_pools.load(ACCOUNTS_DIR).get("pools", [])
-            next_list = [p for p in cur if p.get("id") != pool_item["id"]]
-            next_list.append(pool_item)
             cp = self._cp()
-            try:
-                tx = cp.revisions.execute_atomic_write(
-                    "egg_pools",
-                    read_current_fn=lambda: wb_egg_pools.load(ACCOUNTS_DIR),
-                    apply_fn=lambda: wb_egg_pools.save(ACCOUNTS_DIR, {"pools": next_list}),
-                    proposed_raw={"pools": next_list},
-                    allow_high_risk=True,
-                    reason=f"中转站一键接入外部渠道: {pool_item['name']}",
-                    source="relay_to_provider",
-                )
-            except wb_control_plane.ControlPlaneError as exc:
-                return self._cp_error(exc)
-            except Exception as exc:
-                return self._error(500, "接入外部渠道失败：%s" % exc_detail(exc))
+            # Capture the revision before reading. A concurrent editor must invalidate this merge.
+            base_revision = payload.get("base_revision")
+            if base_revision is None:
+                base_revision = cp.revisions.current_revision()
+            elif type(base_revision) is not int or base_revision < 0:
+                raise ValueError("invalid base_revision")
+            if payload.get("merge_mode", "upsert") != "upsert":
+                raise ValueError("only upsert is supported")
+            cur = wb_egg_pools.load(ACCOUNTS_DIR)
+            if cur.get("_corrupt"):
+                return self._error(503, "egg-pools.json 无法读取，已保护原文件")
+            pool_item = wb_relay_checkin.build_egg_pool_payload(
+                ACCOUNTS_DIR, str(payload.get("id") or "").strip(), api_key=payload.get("api_key"),
+                prefix=payload.get("prefix"), site_ids=payload.get("site_ids"), keys=payload.get("keys"),
+                pools=cur["pools"], pool_id=str(payload.get("pool_id") or "").strip(),
+                key_policy=payload.get("key_policy"),
+            )
+            by_id = {p["id"]: p for p in cur["pools"]}
+            by_id[pool_item["id"]] = pool_item
+            proposed = {"pools": list(by_id.values())}
+            tx = cp.revisions.execute_atomic_write(
+                "egg_pools", read_current_fn=lambda: wb_egg_pools.load(ACCOUNTS_DIR),
+                apply_fn=lambda: wb_egg_pools.save(ACCOUNTS_DIR, proposed), proposed_raw=proposed,
+                base_revision=base_revision, confirm_preview_id=payload.get("confirm_preview_id") or "",
+                reason=f"中转站一键接入外部渠道: {pool_item['name']}", source="relay_to_provider",
+            )
+            pools = tx["apply_result"]["pools"]
             return self._json(200, {
-                "ok": True,
-                "pool": wb_egg_pools.redact_pool(pool_item),
-                "config_revision": tx["revision"],
-                "pools": (tx.get("apply_result") or {}).get("pools") or [],
+                "ok": True, "pool": next(p for p in pools if p["id"] == pool_item["id"]),
+                "config_revision": tx["revision"], "pools": pools,
             })
 
-        return self._error(404, "unknown relay-checkins endpoint", "invalid_request_error")
+        if path == "/relay-checkins/save":
+            result = wb_relay_checkin.save_site(ACCOUNTS_DIR, payload)
+        elif path == "/relay-checkins/delete":
+            result = wb_relay_checkin.delete_site(ACCOUNTS_DIR, payload.get("id") or "")
+        elif path == "/relay-checkins/import-paste":
+            result = wb_relay_checkin.import_from_paste(
+                ACCOUNTS_DIR, payload.get("raw_text") or payload.get("text") or "",
+                proxy_mode=payload.get("proxy_mode") or "system", proxy_slot=payload.get("proxy_slot") or "",
+                proxy_url=payload.get("proxy_url") or "", import_mode=payload.get("import_mode", "auto"),
+                target_site_id=payload.get("target_site_id"), target_id=payload.get("target_id"),
+                expected_origin=payload.get("expected_origin"), account_name=payload.get("account_name"),
+                note=payload.get("note"),
+            )
+        elif path == "/relay-checkins/batch-add":
+            result = wb_relay_checkin.batch_add_urls(
+                ACCOUNTS_DIR, payload.get("urls", payload.get("raw_text") or ""),
+                proxy_mode=payload.get("proxy_mode") or "system", proxy_slot=payload.get("proxy_slot") or "",
+                proxy_url=payload.get("proxy_url") or "", insecure_tls=bool(payload.get("insecure_tls")),
+            )
+        else:
+            return self._error(404, "unknown relay-checkins endpoint", "invalid_request_error")
+        if SCHEDULER:
+            try:
+                SCHEDULER._reload_schedule()
+            except Exception as exc:
+                log("relay schedule reload failed: %s" % type(exc).__name__, tag="tasks")
+        return self._json(200, result)
 
     def _route_admin_get(self, path, query):
         """控制面只读路由（严格要求面板会话认证，拒绝普通 API Key）。"""
@@ -23625,16 +23655,12 @@ class Handler(BaseHTTPRequestHandler):
         proto = str(pool.get("protocol") or "openai").lower()
         cp = self._cp()
         rid = getattr(self, "_wb_request_id", "") or wb_control_plane.generate_request_id()
+        self._wb_request_id = rid
         t_req0 = time.monotonic()
-        cp.journeys.start_journey(
-            rid,
-            protocol=proto,
-            model=str(payload.get("model") or ""),
-            config_revision=cp.revisions.current_revision(),
-            path=path,
-            method="POST",
-            key_label=(self.key_entry or {}).get("label", "") if isinstance(getattr(self, "key_entry", None), dict) else "",
-        )
+        # _dispatch_POST already created the journey, including alias events.
+        journey = getattr(self, "_journey_ctx", None)
+        if journey:
+            journey.provider_id = pid
         cp.journeys.add_event(
             rid, "route_decision", provider_id=pid, outcome="external_pool",
             detail=f"proto={proto} stream={bool(payload.get('stream'))}",
@@ -23665,6 +23691,8 @@ class Handler(BaseHTTPRequestHandler):
             key_id, api_key = wb_egg_pools.acquire_key(pool, exclude_ids=tried_keys)
             if key_id is None:
                 if attempt == 0:
+                    cp.journeys.finish_journey(rid, status=503, outcome="no_available_key",
+                                               latency_ms=int((time.monotonic() - t_req0) * 1000))
                     return self._error(503, "外部渠道 %s 当前无可用密钥（已停用或全部受限）" % pid)
                 break
             tried_keys.append(key_id)
@@ -23681,15 +23709,13 @@ class Handler(BaseHTTPRequestHandler):
                 if api_key:
                     headers["Authorization"] = "Bearer " + api_key
 
-            req = urllib.request.Request(url, data=body, method="POST", headers=headers)
-            log("egg pool %s[%s]: %s -> %s (model=%s, stream=%s, attempt=%d) [req=%s]"
-                % (pid, key_id, path, url, payload.get("model"), want_stream, attempt + 1, rid))
             t_att0 = time.monotonic()
-            resp = None
             try:
+                req = urllib.request.Request(url, data=body, method="POST", headers=headers)
+                log("egg pool %s[%s]: %s (model=%s, stream=%s, attempt=%d) [req=%s]"
+                    % (pid, key_id, path, payload.get("model"), want_stream, attempt + 1, rid))
                 resp = urllib.request.urlopen(req, timeout=EGG_POOL_TIMEOUT_SECONDS, context=ctx)
             except urllib.error.HTTPError as exc:
-                wb_egg_pools.release_key(pid, key_id)
                 att_ms = int(round((time.monotonic() - t_att0) * 1000))
                 try:
                     last_err_body = exc.read()
@@ -23705,7 +23731,12 @@ class Handler(BaseHTTPRequestHandler):
                     ra = int(float(exc.headers.get("Retry-After") or 0))
                 except Exception:
                     ra = 0
-                wb_egg_pools.report_key_result(pid, key_id, False, status=exc.code, error=f"HTTP {exc.code}", retry_after=ra)
+                try:
+                    wb_egg_pools.report_key_result(pid, key_id, False, status=exc.code,
+                                                   error=f"HTTP {exc.code}", retry_after=ra)
+                finally:
+                    wb_egg_pools.release_key(pid, key_id)
+                    exc.close()
                 will_retry = bool(failover and exc.code in (401, 402, 429) and (attempt + 1) < max_attempts)
                 cp.journeys.add_event(
                     rid, "upstream_attempt", provider_id=pid, key_id=key_id,
@@ -23722,7 +23753,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(last_err_code)
                 self.send_header("Content-Type", last_err_ctype)
                 self.send_header("Content-Length", str(len(last_err_body)))
-                self.send_header("X-WB-Request-Id", rid)
                 if cors_origin_allowed(self.path):
                     self.send_header("Access-Control-Allow-Origin", "*")
                 self.end_headers()
@@ -23762,7 +23792,10 @@ class Handler(BaseHTTPRequestHandler):
             retry_next_key = False
             try:
                 if want_stream:
-                    first_chunk = resp.read(4096)
+                    read_chunk = getattr(resp, "read1", None) or resp.read
+                    first_chunk = read_chunk(4096)
+                    if not first_chunk:
+                        raise EOFError("empty upstream stream")
                     ttft_ms = int(round((time.monotonic() - t_req0) * 1000))
                     cp.journeys.add_event(
                         rid, "first_byte", provider_id=pid, key_id=key_id,
@@ -23772,16 +23805,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Content-Type", ctype)
                     self.send_header("Cache-Control", "no-cache")
                     self.send_header("Connection", "close")
-                    self.send_header("X-WB-Request-Id", rid)
                     if cors_origin_allowed(self.path):
                         self.send_header("Access-Control-Allow-Origin", "*")
-                    self.end_headers()
                     headers_committed = True
-                    if first_chunk:
-                        self.wfile.write(first_chunk)
-                        self.wfile.flush()
+                    self.end_headers()
+                    self.wfile.write(first_chunk)
+                    self.wfile.flush()
                     while True:
-                        chunk = resp.read(4096)
+                        chunk = read_chunk(4096)
                         if not chunk:
                             break
                         self.wfile.write(chunk)
@@ -23804,11 +23835,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(out)))
-                self.send_header("X-WB-Request-Id", rid)
                 if cors_origin_allowed(self.path):
                     self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
                 headers_committed = True
+                self.end_headers()
                 try:
                     self.wfile.write(out)
                 except Exception:
@@ -23816,6 +23846,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             except Exception as exc:
                 last_exc_msg = exc_detail(exc)
+                if headers_committed and isinstance(exc, (BrokenPipeError, ConnectionAbortedError)):
+                    cp.journeys.finish_journey(rid, status=499, outcome="client_aborted",
+                                               latency_ms=int((time.monotonic() - t_req0) * 1000))
+                    return
                 wb_egg_pools.report_key_result(pid, key_id, False, status=0, error=last_exc_msg)
                 if not headers_committed and failover and (attempt + 1) < max_attempts:
                     cp.journeys.add_event(
@@ -23844,6 +23878,9 @@ class Handler(BaseHTTPRequestHandler):
             if retry_next_key:
                 continue
 
+        cp.journeys.finish_journey(rid, status=last_err_code if last_err_body else 502,
+                                   latency_ms=int((time.monotonic() - t_req0) * 1000),
+                                   outcome="error", error_summary=last_exc_msg or "no remaining key")
         if last_err_body:
             self.send_response(last_err_code)
             self.send_header("Content-Type", last_err_ctype)
@@ -24663,20 +24700,26 @@ class Handler(BaseHTTPRequestHandler):
     def _read_payload(self, max_bytes=MAX_PAYLOAD_BYTES, allow_list=False):
         """Parse the request body into a dict (or a list when allow_list).
         Raises BodyTooLarge / BadJSON so every caller handles both cases the
-        same way instead of each remembering to check for None.
+        same way instead of each remembering to check for None. With
+        WB_BODY_MEMORY_BUDGET_MB set it can also raise BodyBudgetBusy; the
+        budget is held only while the body is read and parsed.
         """
         transfer_encoding = (self.headers.get("Transfer-Encoding") or "").lower()
         try:
             if "chunked" in transfer_encoding:
-                raw_bytes = self._read_chunked_body(max_bytes=max_bytes)
-                data = json.loads(raw_bytes.decode("utf-8", "replace") or "{}")
+                # The size is only known at the last chunk, so hold the whole
+                # cap for the read. Taking the budget chunk by chunk would let
+                # two uploads each hold half of it and wait on each other.
+                with _body_budget.hold(max_bytes, CHAT_SLOT_WAIT_SECONDS):
+                    raw_bytes = self._read_chunked_body(max_bytes=max_bytes)
+                    data = json.loads(raw_bytes.decode("utf-8", "replace") or "{}")
                 if isinstance(data, dict):
                     return data
                 if allow_list and isinstance(data, list):
                     return data
                 return {}
             length = int(self.headers.get("Content-Length") or 0)
-        except (BodyTooLarge, BadJSON):
+        except (BodyTooLarge, BadJSON, BodyBudgetBusy):
             raise
         except Exception:
             raise BadJSON()
@@ -24684,14 +24727,15 @@ class Handler(BaseHTTPRequestHandler):
             raise BodyTooLarge(length)
         if length < 0:
             raise BadJSON()
-        try:
-            raw = self.rfile.read(length).decode("utf-8") if length else "{}"
-            # Mark the body as taken so a later error reply does not try to
-            # drain the same bytes again (that read would block forever).
-            self._body_consumed = True
-            data = json.loads(raw or "{}")
-        except Exception:
-            raise BadJSON()
+        with _body_budget.hold(length, CHAT_SLOT_WAIT_SECONDS):
+            try:
+                raw = self.rfile.read(length).decode("utf-8") if length else "{}"
+                # Mark the body as taken so a later error reply does not try to
+                # drain the same bytes again (that read would block forever).
+                self._body_consumed = True
+                data = json.loads(raw or "{}")
+            except Exception:
+                raise BadJSON()
         if isinstance(data, dict):
             return data
         if allow_list and isinstance(data, list):
@@ -24722,6 +24766,25 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._error(400, "invalid JSON body", "invalid_request_error")
             return None
+        except BodyBudgetBusy as exc:
+            self._body_budget_busy(exc, self._anthropic_route())
+            return None
+    def _body_budget_busy(self, exc, anthropic):
+        """503 for a body that could not get WB_BODY_MEMORY_BUDGET_MB in time.
+
+        Same shape as the 413 above: none of the body has been read, so reply,
+        drain briefly and close instead of reading it after all.
+        """
+        self._reject_body_after_reply = True
+        message = ("gateway is reading too many request bodies at once "
+                   "(WB_BODY_MEMORY_BUDGET_MB=%d); retry shortly"
+                   % (_body_budget.limit // (1024 * 1024)))
+        if anthropic:
+            self._anthropic_error(503, message, "overloaded_error")
+        else:
+            self._error(503, message)
+        self._drain_rejected_body(exc.length)
+        self.close_connection = True
     # ------------------------------------------------------------ 媒体（生图 / 生视频）
 
     def _payload_or_error_for_media(self):
@@ -24744,6 +24807,9 @@ class Handler(BaseHTTPRequestHandler):
             return None
         except BadJSON:
             self._error(400, "invalid JSON body", "invalid_request_error")
+            return None
+        except BodyBudgetBusy as exc:
+            self._body_budget_busy(exc, False)
             return None
 
     def _media_error(self, exc):
@@ -28593,8 +28659,9 @@ class Handler(BaseHTTPRequestHandler):
             wall = int((time.time() - t_start) * 1000)
             _rid = getattr(self, "_wb_request_id", "")
             _jctx = getattr(self, "_journey_ctx", None)
-            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-            self._cp().journeys.finish_journey(_rid, status=499, latency_ms=wall, ttft_ms=first_ms, outcome="client_aborted")
+            _rsum = _jctx.build_route_summary() if _jctx else ""
+            if hasattr(self, "_cp"):
+                self._cp().journeys.finish_journey(_rid, status=499, latency_ms=wall, ttft_ms=first_ms, outcome="client_aborted")
             record_upstream_usage(upstream, model, holder.get("usage"), stream=True, elapsed_ms=wall,
                          ttft_ms=first_ms,
                          gen_ms=(wall - first_ms) if first_ms is not None else None,
@@ -28631,8 +28698,9 @@ class Handler(BaseHTTPRequestHandler):
             wall = int((time.time() - t_start) * 1000)
             _rid = getattr(self, "_wb_request_id", "")
             _jctx = getattr(self, "_journey_ctx", None)
-            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-            self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="upstream_aborted", error_summary=str(exc))
+            _rsum = _jctx.build_route_summary() if _jctx else ""
+            if hasattr(self, "_cp"):
+                self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="upstream_aborted", error_summary=str(exc))
             record_error(model, 502, "stream aborted: %s" % exc,
                          elapsed_ms=wall, account=account.uid,
                          usage=holder.get("usage"), stream=True,
@@ -28659,9 +28727,10 @@ class Handler(BaseHTTPRequestHandler):
         wall = int((time.time() - t_start) * 1000)
         _rid = getattr(self, "_wb_request_id", "")
         _jctx = getattr(self, "_journey_ctx", None)
-        _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
+        _rsum = _jctx.build_route_summary() if _jctx else ""
         _out = "failed" if holder.get("empty_reasoning") else "completed"
-        self._cp().journeys.finish_journey(_rid, status=(502 if _out == "failed" else 200), latency_ms=wall, ttft_ms=first_ms, outcome=_out)
+        if hasattr(self, "_cp"):
+            self._cp().journeys.finish_journey(_rid, status=(502 if _out == "failed" else 200), latency_ms=wall, ttft_ms=first_ms, outcome=_out)
         record_upstream_usage(upstream, model, holder.get("usage"), stream=True, elapsed_ms=wall,
                      ttft_ms=first_ms,
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
@@ -28925,8 +28994,9 @@ class Handler(BaseHTTPRequestHandler):
             wall = int((time.time() - t_start) * 1000)
             _rid = getattr(self, "_wb_request_id", "")
             _jctx = getattr(self, "_journey_ctx", None)
-            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-            self._cp().journeys.finish_journey(_rid, status=499, latency_ms=wall, ttft_ms=first_ms, outcome="client_aborted")
+            _rsum = _jctx.build_route_summary() if _jctx else ""
+            if hasattr(self, "_cp"):
+                self._cp().journeys.finish_journey(_rid, status=499, latency_ms=wall, ttft_ms=first_ms, outcome="client_aborted")
             record_upstream_usage(upstream, model, holder.get("usage"), stream=True, elapsed_ms=wall,
                          ttft_ms=first_ms,
                          gen_ms=(wall - first_ms) if first_ms is not None else None,
@@ -28962,8 +29032,9 @@ class Handler(BaseHTTPRequestHandler):
             wall = int((time.time() - t_start) * 1000)
             _rid = getattr(self, "_wb_request_id", "")
             _jctx = getattr(self, "_journey_ctx", None)
-            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-            self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="upstream_aborted", error_summary=str(exc))
+            _rsum = _jctx.build_route_summary() if _jctx else ""
+            if hasattr(self, "_cp"):
+                self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="upstream_aborted", error_summary=str(exc))
             record_error(model, 502, "messages stream aborted: %s" % exc,
                          elapsed_ms=wall, account=account.uid,
                          usage=holder.get("usage"), stream=True,
@@ -28986,8 +29057,9 @@ class Handler(BaseHTTPRequestHandler):
         wall = int((time.time() - t_start) * 1000)
         _rid = getattr(self, "_wb_request_id", "")
         _jctx = getattr(self, "_journey_ctx", None)
-        _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-        self._cp().journeys.finish_journey(_rid, status=200, latency_ms=wall, ttft_ms=first_ms, outcome="ok")
+        _rsum = _jctx.build_route_summary() if _jctx else ""
+        if hasattr(self, "_cp"):
+            self._cp().journeys.finish_journey(_rid, status=200, latency_ms=wall, ttft_ms=first_ms, outcome="ok")
         record_upstream_usage(upstream, model, holder.get("usage"), stream=True, elapsed_ms=wall,
                      ttft_ms=first_ms,
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
@@ -29273,6 +29345,7 @@ class Handler(BaseHTTPRequestHandler):
         # 主对话链路统一建立控制面旅程（1 个入站 HTTP 请求 = 1 个服务端 gw_... ID）
         _cp = self._cp()
         _rid = getattr(self, "_wb_request_id", "") or wb_control_plane.generate_request_id()
+        self._wb_request_id = _rid
         _proto = "anthropic" if is_messages_route else ("openai_responses" if "responses" in path else "openai")
         _jctx = wb_control_plane.RequestJourneyContext(
             _rid, realm=CURRENT_REALM, protocol=_proto, model=str(payload.get("model") or "")
@@ -29303,7 +29376,10 @@ class Handler(BaseHTTPRequestHandler):
             if _egg_upstream and payload.get("model") != _egg_upstream:
                 payload = dict(payload)
                 payload["model"] = _egg_upstream
-            return self._forward_to_egg_pool(path, payload, _egg_pool, is_messages_route)
+            try:
+                return self._forward_to_egg_pool(path, payload, _egg_pool, is_messages_route)
+            finally:
+                self._journey_ctx = None
         # 日 token 限量（单位 M，0/缺省 = 不限）。放在并发槽位之前判断：
         # 已经被限的 key 不该先排队等 WB_CHAT_SLOT_WAIT 秒再被拒。
         # 用量来自 _daily_usage 的 keytokens 视图（默认 15s 缓存）。
@@ -29771,9 +29847,15 @@ class Handler(BaseHTTPRequestHandler):
                         # chunk helpers below must use that same id too.
                         if isinstance(maybe, dict) and maybe.get("model"):
                             maybe["model"] = client_facing_model(self, model)
-                        cleaned = clean_chunk(
-                            json.dumps(maybe, ensure_ascii=False)
-                            if isinstance(maybe, dict) else data)
+                        # Clean the dict parsed above in place: dumping it only
+                        # for clean_chunk to parse it back cost every frame an
+                        # extra loads (and a second dumps when anything changed).
+                        if isinstance(maybe, dict):
+                            if clean_chunk_obj(maybe) is None:
+                                continue
+                            cleaned = json.dumps(maybe, ensure_ascii=False)
+                        else:
+                            cleaned = clean_chunk(data)
                         if not cleaned:
                             continue
                         write_chunk(cleaned)
@@ -29796,8 +29878,9 @@ class Handler(BaseHTTPRequestHandler):
                 wall = int((time.time() - t_start) * 1000)
                 _rid = getattr(self, "_wb_request_id", "")
                 _jctx = getattr(self, "_journey_ctx", None)
-                _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-                self._cp().journeys.finish_journey(_rid, status=499, latency_ms=wall, ttft_ms=first_ms, outcome="client_aborted")
+                _rsum = _jctx.build_route_summary() if _jctx else ""
+                if hasattr(self, "_cp"):
+                    self._cp().journeys.finish_journey(_rid, status=499, latency_ms=wall, ttft_ms=first_ms, outcome="client_aborted")
                 record_upstream_usage(upstream, model, last_usage, stream=True,
                              elapsed_ms=wall, ttft_ms=first_ms,
                              gen_ms=(wall - first_ms) if first_ms is not None else None,
@@ -29840,8 +29923,9 @@ class Handler(BaseHTTPRequestHandler):
                 wall = int((time.time() - t_start) * 1000)
                 _rid = getattr(self, "_wb_request_id", "")
                 _jctx = getattr(self, "_journey_ctx", None)
-                _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-                self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="upstream_aborted", error_summary=str(exc))
+                _rsum = _jctx.build_route_summary() if _jctx else ""
+                if hasattr(self, "_cp"):
+                    self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="upstream_aborted", error_summary=str(exc))
                 record_error(model, 502, "stream aborted: %s" % exc,
                              elapsed_ms=wall, account=account.uid,
                              usage=last_usage, stream=True, ttft_ms=first_ms,
@@ -29881,8 +29965,9 @@ class Handler(BaseHTTPRequestHandler):
                 _jctx = getattr(self, "_journey_ctx", None)
                 if _jctx:
                     _jctx.note_attempt(realm=realm or "")
-                _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-                self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="failed", error_summary="upstream stream finished with error")
+                _rsum = _jctx.build_route_summary() if _jctx else ""
+                if hasattr(self, "_cp"):
+                    self._cp().journeys.finish_journey(_rid, status=502, latency_ms=wall, ttft_ms=first_ms, outcome="failed", error_summary="upstream stream finished with error")
                 record_error(getattr(upstream, "_wb_billed_model", model), 502, "upstream stream finished with error",
                              elapsed_ms=wall, account=account.uid,
                              usage=last_usage, stream=True, ttft_ms=first_ms,
@@ -29894,9 +29979,10 @@ class Handler(BaseHTTPRequestHandler):
                 _jctx = getattr(self, "_journey_ctx", None)
                 if _jctx:
                     _jctx.note_attempt(realm=realm or "")
-                _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-                self._cp().journeys.add_event(_rid, "upstream_attempt", provider_id=realm or "workbuddy", key_id=(account.uid[:8] if account and account.uid else ""), status=200, outcome="streaming", latency_ms=first_ms or wall)
-                self._cp().journeys.finish_journey(_rid, status=200, latency_ms=wall, ttft_ms=first_ms, outcome="ok")
+                _rsum = _jctx.build_route_summary() if _jctx else ""
+                if hasattr(self, "_cp"):
+                    self._cp().journeys.add_event(_rid, "upstream_attempt", provider_id=realm or "workbuddy", key_id=(account.uid[:8] if account and account.uid else ""), status=200, outcome="streaming", latency_ms=first_ms or wall)
+                    self._cp().journeys.finish_journey(_rid, status=200, latency_ms=wall, ttft_ms=first_ms, outcome="ok")
                 record_upstream_usage(upstream, model, last_usage, stream=True,
                              elapsed_ms=wall, ttft_ms=first_ms,
                              gen_ms=(wall - first_ms) if first_ms is not None else None,
@@ -29922,8 +30008,9 @@ class Handler(BaseHTTPRequestHandler):
             _jctx = getattr(self, "_journey_ctx", None)
             if _jctx:
                 _jctx.note_attempt(realm=realm or "")
-            _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-            self._cp().journeys.finish_journey(_rid, status=502, latency_ms=int((time.time() - t_start) * 1000), outcome="error", error_summary=str(exc))
+            _rsum = _jctx.build_route_summary() if _jctx else ""
+            if hasattr(self, "_cp"):
+                self._cp().journeys.finish_journey(_rid, status=502, latency_ms=int((time.time() - t_start) * 1000), outcome="error", error_summary=str(exc))
             record_error(model, 502, str(exc), elapsed_ms=int((time.time() - t_start) * 1000),
                          account=account.uid, realm=realm, key=self._key_id(),
                          request_id=_rid, route_summary=_rsum)
@@ -29946,9 +30033,10 @@ class Handler(BaseHTTPRequestHandler):
         _jctx = getattr(self, "_journey_ctx", None)
         if _jctx:
             _jctx.note_attempt(realm=realm or "")
-        _rsum = _jctx.build_route_summary() if _jctx else (realm or "")
-        self._cp().journeys.add_event(_rid, "upstream_attempt", provider_id=realm or "workbuddy", key_id=(account.uid[:8] if account and account.uid else ""), status=200, outcome="ok", latency_ms=wall)
-        self._cp().journeys.finish_journey(_rid, status=200, latency_ms=wall, ttft_ms=first_ms, outcome="ok")
+        _rsum = _jctx.build_route_summary() if _jctx else ""
+        if hasattr(self, "_cp"):
+            self._cp().journeys.add_event(_rid, "upstream_attempt", provider_id=realm or "workbuddy", key_id=(account.uid[:8] if account and account.uid else ""), status=200, outcome="ok", latency_ms=wall)
+            self._cp().journeys.finish_journey(_rid, status=200, latency_ms=wall, ttft_ms=first_ms, outcome="ok")
         record_upstream_usage(upstream, model, result.get("usage"), stream=False,
                      elapsed_ms=wall, ttft_ms=first_ms,
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
@@ -29956,88 +30044,6 @@ class Handler(BaseHTTPRequestHandler):
                      key=self._key_id(), effort=effort,
                      request_id=_rid, route_summary=_rsum)
         return self._json(200, result)
-
-# ---------------------------------------------------------------------------
-# Per-key concurrency tracking (#359)
-# ---------------------------------------------------------------------------
-_key_active_concurrency = {}
-_key_concurrency_lock = threading.Lock()
-# 补丁：per-key 并发排队用的信号量。上游只在超限时直接拒绝，客户端会瞬间拿到
-# 429；这里改成有界等待，和用户批准的行为对齐（WB_CHAT_SLOT_WAIT 秒后仍未
-# 拿到才拒绝）。字典按 key id 懒创建，信号量初值在首次拿到 limit 时绑定。
-_key_semaphores = {}
-_key_semaphore_lock = threading.Lock()
-
-def _acquire_key_slot(key_entry):
-    """Try to acquire a concurrency slot for key_entry. Returns (ok, current, limit).
-
-    补丁：并发占满时不再立即返回 False（客户端会瞬间吃到 429），改用有界信号量
-    排队，最多等 CHAT_SLOT_WAIT_SECONDS 秒。limit 变化时按新值重建信号量。
-    """
-    if not isinstance(key_entry, dict):
-        return True, 0, 0
-    k_id = key_entry.get("id")
-    if not k_id:
-        return True, 0, 0
-    limit = int(key_entry.get("concurrency_limit") or 0)
-    if limit <= 0:
-        return True, 0, 0
-    with _key_concurrency_lock:
-        current = _key_active_concurrency.get(k_id, 0)
-    with _key_semaphore_lock:
-        entry = _key_semaphores.get(k_id)
-        if entry is None or entry[0] != limit:
-            if entry is not None:
-                # limit 被改小：按已占用的数量初始化，避免凭空多出配额
-                sem = threading.BoundedSemaphore(max(1, limit))
-                for _ in range(min(current, limit)):
-                    try:
-                        sem.acquire(blocking=False)
-                    except Exception:
-                        pass
-            else:
-                sem = threading.BoundedSemaphore(max(1, limit))
-                for _ in range(current):
-                    try:
-                        sem.acquire(blocking=False)
-                    except Exception:
-                        pass
-            entry = [limit, sem]
-            _key_semaphores[k_id] = entry
-        sem = entry[1]
-    acquired = sem.acquire(timeout=CHAT_SLOT_WAIT_SECONDS)
-    with _key_concurrency_lock:
-        if acquired:
-            _key_active_concurrency[k_id] = _key_active_concurrency.get(k_id, 0) + 1
-            return True, _key_active_concurrency[k_id], limit
-        return False, _key_active_concurrency.get(k_id, 0), limit
-
-def _release_key_slot(key_entry):
-    """Release a concurrency slot for key_entry.（补丁：同时归还信号量）"""
-    if not isinstance(key_entry, dict):
-        return
-    k_id = key_entry.get("id")
-    if not k_id:
-        return
-    limit = int(key_entry.get("concurrency_limit") or 0)
-    if limit <= 0:
-        return
-    with _key_concurrency_lock:
-        current = _key_active_concurrency.get(k_id, 0)
-        if current > 1:
-            _key_active_concurrency[k_id] = current - 1
-        else:
-            _key_active_concurrency.pop(k_id, None)
-    with _key_semaphore_lock:
-        entry = _key_semaphores.get(k_id)
-        sem = entry[1] if entry else None
-    if sem is not None:
-        try:
-            sem.release()
-        except ValueError:
-            # 释放次数超过初值（limit 被调小过），忽略即可，不能让异常打断请求收尾
-            pass
-
 
 
 def running_version():

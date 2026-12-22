@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock as mock
 from http.server import ThreadingHTTPServer
@@ -270,6 +271,233 @@ class PayloadCapTests(unittest.TestCase):
             cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
         self.assertEqual(done.stdout.strip(), str(32 * 1024 * 1024))
+
+
+class BudgetSpyReader(CountingReader):
+    """CountingReader that also notes how much body budget is held at each read."""
+
+    def __init__(self, data, budget):
+        super(BudgetSpyReader, self).__init__(data)
+        self.budget = budget
+        self.seen = []
+
+    def read(self, n=-1):
+        self.seen.append(self.budget.used)
+        return super(BudgetSpyReader, self).read(n)
+
+    def readline(self, n=-1):
+        self.seen.append(self.budget.used)
+        return super(BudgetSpyReader, self).readline(n)
+
+
+def _wait_for(predicate, timeout=5.0):
+    """Poll until predicate() is true; returns whether it became true."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.005)
+    return bool(predicate())
+
+
+class BodyBudgetTests(unittest.TestCase):
+    """WB_BODY_MEMORY_BUDGET_MB：读 body 时从一份共享预算里按字节预留。
+
+    MAX_PAYLOAD_BYTES 只限单个请求，并发的大 body 合起来仍能耗尽内存。预算默认
+    关闭；开启后只在读取与解析期间占用，结束即归还，等不到就 503 并断开，一个
+    字节都不读。等待时间沿用 WB_CHAT_SLOT_WAIT，这里压到 0.05 秒。
+    """
+
+    def setUp(self):
+        saved = P._body_budget
+        self.addCleanup(setattr, P, "_body_budget", saved)
+        self.default_limit = saved.limit
+        patcher = mock.patch.object(P, "CHAT_SLOT_WAIT_SECONDS", 0.05)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def use(self, limit):
+        budget = P.BodyMemoryBudget(limit)
+        P._body_budget = budget
+        return budget
+
+    @unittest.skipIf(os.environ.get("WB_BODY_MEMORY_BUDGET_MB"),
+                     "WB_BODY_MEMORY_BUDGET_MB is set in this environment")
+    def test_the_budget_is_off_by_default(self):
+        self.assertEqual(P.BODY_MEMORY_BUDGET_BYTES, 0)
+        self.assertEqual(self.default_limit, 0)
+        self.assertEqual(P.BodyMemoryBudget(0).take(50 * 1024 * 1024, 0), 0)
+
+    def test_a_full_budget_refuses_without_reading(self):
+        budget = self.use(1024)
+        self.assertEqual(budget.take(1024, 0), 1024)
+        body = b'{"model": "x"}'
+        reader = CountingReader(body)
+        handler = make_handler({"Content-Length": str(len(body))}, rfile=reader)
+        with self.assertRaises(P.BodyBudgetBusy) as raised:
+            handler._read_payload()
+        self.assertEqual(raised.exception.length, len(body))
+        self.assertEqual(reader.read_calls, 0)
+        self.assertFalse(handler._body_consumed)
+        budget.give(1024)
+        self.assertEqual(handler._read_payload(), {"model": "x"})
+        self.assertEqual(budget.used, 0)
+
+    def test_an_over_limit_body_is_refused_before_queueing(self):
+        """413 by Content-Length still comes first, even with the budget full."""
+        budget = self.use(1024)
+        budget.take(1024, 0)
+        handler = make_handler({"Content-Length": str(P.MAX_PAYLOAD_BYTES + 1)})
+        with self.assertRaises(P.BodyTooLarge):
+            handler._read_payload()
+
+    def test_the_declared_length_is_held_while_reading(self):
+        budget = self.use(1 << 20)
+        body = b'{"model": "x", "messages": []}'
+        reader = BudgetSpyReader(body, budget)
+        handler = make_handler({"Content-Length": str(len(body))}, rfile=reader)
+        self.assertEqual(handler._read_payload(), {"model": "x", "messages": []})
+        self.assertEqual(reader.seen, [len(body)])
+        self.assertEqual(budget.used, 0)
+
+    def test_a_chunked_body_holds_the_cap(self):
+        """A chunked body has no length up front, so the whole cap is held."""
+        body = b'{"a": 1}'
+        wire = b"%x\r\n%s\r\n0\r\n\r\n" % (len(body), body)
+        for limit, held in ((1 << 20, 4096), (1024, 1024)):
+            with self.subTest(limit=limit):
+                budget = self.use(limit)
+                reader = BudgetSpyReader(wire, budget)
+                handler = make_handler({"Transfer-Encoding": "chunked"},
+                                       rfile=reader)
+                self.assertEqual(handler._read_payload(max_bytes=4096), {"a": 1})
+                self.assertTrue(reader.seen)
+                self.assertEqual(set(reader.seen), {held})
+                self.assertEqual(budget.used, 0)
+
+    def test_the_budget_is_returned_on_every_exit(self):
+        budget = self.use(1 << 20)
+        cases = [
+            ("bad JSON", {"Content-Length": "3"}, b"{x}", {}, P.BadJSON),
+            ("bad chunked JSON", {"Transfer-Encoding": "chunked"},
+             b"3\r\n{x}\r\n0\r\n\r\n", {}, P.BadJSON),
+            ("chunked over the cap", {"Transfer-Encoding": "chunked"},
+             b'8\r\n{"a": 1}\r\n0\r\n\r\n', {"max_bytes": 4}, P.BodyTooLarge),
+        ]
+        for label, headers, wire, kwargs, exc in cases:
+            with self.subTest(label):
+                handler = make_handler(headers, rfile=CountingReader(wire))
+                with self.assertRaises(exc):
+                    handler._read_payload(**kwargs)
+                self.assertEqual(budget.used, 0)
+
+    def test_a_body_larger_than_the_budget_runs_alone(self):
+        budget = self.use(16)
+        body = b'{"model": "a-longer-model-name"}'
+        self.assertGreater(len(body), 16)
+        reader = BudgetSpyReader(body, budget)
+        handler = make_handler({"Content-Length": str(len(body))}, rfile=reader)
+        self.assertEqual(handler._read_payload(), {"model": "a-longer-model-name"})
+        self.assertEqual(reader.seen, [16])
+        self.assertEqual(budget.used, 0)
+
+    def test_waiters_are_served_in_arrival_order(self):
+        """A small body that arrives later does not overtake a waiting large one."""
+        budget = self.use(100)
+        self.assertEqual(budget.take(60, 0), 60)
+        order = []
+
+        def waiter(name, nbytes):
+            order.append((name, budget.take(nbytes, 5)))
+
+        big = threading.Thread(target=waiter, args=("big", 80))
+        big.start()
+        self.assertTrue(_wait_for(lambda: len(budget._waiting) == 1))
+        # 40 would fit beside the 60 already held, but the big body is first.
+        small = threading.Thread(target=waiter, args=("small", 40))
+        small.start()
+        self.assertTrue(_wait_for(lambda: len(budget._waiting) == 2))
+        time.sleep(0.05)
+        self.assertEqual(order, [], "the small body jumped the queue")
+        budget.give(60)
+        self.assertTrue(_wait_for(lambda: order == [("big", 80)]), order)
+        time.sleep(0.05)
+        self.assertEqual(order, [("big", 80)])
+        budget.give(80)
+        big.join(5)
+        small.join(5)
+        self.assertEqual(order, [("big", 80), ("small", 40)])
+        budget.give(40)
+        self.assertEqual(budget.used, 0)
+        self.assertEqual(len(budget._waiting), 0)
+
+    def test_a_release_wakes_a_waiter(self):
+        budget = self.use(10)
+        budget.take(10, 0)
+        got = []
+        thread = threading.Thread(target=lambda: got.append(budget.take(4, 5)))
+        thread.start()
+        self.assertTrue(_wait_for(lambda: len(budget._waiting) == 1))
+        budget.give(10)
+        thread.join(5)
+        self.assertEqual(got, [4])
+
+    def test_a_waiter_gives_up_after_the_wait(self):
+        budget = self.use(10)
+        budget.take(10, 0)
+        started = time.monotonic()
+        self.assertIsNone(budget.take(5, 0.05))
+        self.assertGreaterEqual(time.monotonic() - started, 0.04)
+        self.assertEqual(len(budget._waiting), 0)
+        budget.give(10)
+        self.assertEqual(budget.take(5, 0), 5)
+
+    def test_a_busy_budget_answers_503_and_closes(self):
+        cases = [
+            ("/v1/chat/completions", "_payload_or_error",
+             ("openai", 503, "server_error")),
+            ("/v1/messages", "_payload_or_error",
+             ("anthropic", 503, "overloaded_error")),
+            ("/v1/images/generations", "_payload_or_error_for_media",
+             ("openai", 503, "server_error")),
+        ]
+        for path, method, expected in cases:
+            with self.subTest(path=path):
+                budget = self.use(1024)
+                budget.take(1024, 0)
+                reader = CountingReader(b"{}")
+                handler = make_handler({"Content-Length": "2"}, rfile=reader,
+                                       path=path)
+                handler.close_connection = False
+                calls = []
+                handler._error = lambda code, message, err_type="server_error": \
+                    calls.append(("openai", code, message, err_type))
+                handler._anthropic_error = lambda code, message, err_type=None: \
+                    calls.append(("anthropic", code, message, err_type))
+                self.assertIsNone(getattr(handler, method)())
+                self.assertEqual(len(calls), 1, calls)
+                kind, code, message, err_type = calls[0]
+                self.assertEqual((kind, code, err_type), expected)
+                self.assertIn("WB_BODY_MEMORY_BUDGET_MB", message)
+                self.assertTrue(handler.close_connection)
+                self.assertTrue(handler._reject_body_after_reply)
+                self.assertEqual(reader.read_calls, 0)
+
+    def test_the_env_value_is_read_in_megabytes(self):
+        """Module constants are read at import, so each value needs its own process."""
+        for raw, expected in (("64", 64 * 1024 * 1024), ("not-a-number", 0),
+                              ("-5", 0)):
+            with self.subTest(value=raw):
+                env = dict(os.environ)
+                env["WB_BODY_MEMORY_BUDGET_MB"] = raw
+                env["PYTHONPATH"] = ROOT
+                done = subprocess.run(
+                    [sys.executable, "-c",
+                     "import wb_proxy; print(wb_proxy.BODY_MEMORY_BUDGET_BYTES);"
+                     " print(wb_proxy._body_budget.limit)"],
+                    cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+                self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+                self.assertEqual(done.stdout.split(), [str(expected)] * 2)
 
 
 def _cleanup():

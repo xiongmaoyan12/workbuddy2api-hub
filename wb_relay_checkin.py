@@ -24,11 +24,16 @@
   遇到 Cloudflare 盾或人机验证时立即停止并标记 ``blocked_captcha``，绝不绕过验证码。
 """
 import base64
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
 import json
 import os
 import random
 import re
+import secrets
 import ssl
 import threading
 import time
@@ -103,6 +108,28 @@ PROTOCOL_TEMPLATES = [
 
 _BJ_TZ = timezone(timedelta(hours=8))
 _LOCK = threading.RLock()
+_INFLIGHT = set()
+_ORIGIN_LOCKS = {}
+_WORKERS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="relay-checkin")
+
+
+class RelayConfigCorrupt(RuntimeError):
+    """The existing file cannot be safely used as the base of a write."""
+
+
+class RelayConflict(Exception):
+    def __init__(self, code, message, candidates=()):
+        super().__init__(message)
+        self.code = code
+        self.candidates = [
+            {"id": s["id"], "name": s["name"], "account_name": s["account_name"],
+             "account_label": s["state"]["account_label"]}
+            for s in candidates
+        ]
+
+
+class _StaleRun(Exception):
+    """A newer edit superseded the credentials used by this worker."""
 
 
 # ---- 时间、URL、脱敏与 JWT 工具 -----------------------------------------------
@@ -151,6 +178,8 @@ def normalize_origin(raw_url):
         return ""
     scheme = (p.scheme or "https").lower()
     host = p.hostname.lower()
+    if ":" in host:
+        host = f"[{host}]"
     port = p.port
     if port and not ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)):
         return f"{scheme}://{host}:{port}"
@@ -182,19 +211,26 @@ def sanitize_error(text, limit=200):
     return s[:limit]
 
 
-def decode_jwt_exp(token):
-    """无依赖解码 JWT payload 的 exp 字段（Unix 秒）；非 JWT 返回 0。"""
+def _jwt_claims(token):
+    """Unverified hints for matching and expiry display only."""
     s = str(token or "").strip()
     if s.lower().startswith("bearer "):
         s = s[7:].strip()
     parts = s.split(".")
-    if len(parts) != 3:
-        return 0
+    if len(parts) != 3 or len(parts[1]) > 32768:
+        return {}
     try:
         seg = parts[1]
         seg += "=" * ((4 - len(seg) % 4) % 4)
         payload = json.loads(base64.urlsafe_b64decode(seg.encode("ascii")).decode("utf-8", "replace"))
-        exp = int(payload.get("exp") or 0)
+        return payload if isinstance(payload, dict) else {}
+    except (ValueError, UnicodeError, RecursionError):
+        return {}
+
+
+def decode_jwt_exp(token):
+    try:
+        exp = int(_jwt_claims(token).get("exp") or 0)
         return exp if exp > 0 else 0
     except Exception:
         return 0
@@ -261,6 +297,7 @@ def _file_path(accounts_dir):
 def _default_doc():
     return {
         "schema_version": SCHEMA_VERSION,
+        "identity_salt": "",
         "revision": 0,
         "auto_enabled": True,
         "schedule_hours": list(DEFAULT_SCHEDULE_HOURS),
@@ -272,9 +309,16 @@ def _default_doc():
 def _normalize_state(raw):
     s = raw if isinstance(raw, dict) else {}
     extra = s.get("extra") if isinstance(s.get("extra"), dict) else {}
+    # 旧版查余额会推进 last_date_bj，已知的实际签到时间优先。
+    checked_at = float(s.get("last_checkin_at") or 0)
+    legacy_date = beijing_today(checked_at) if checked_at else str(s.get("last_date_bj") or "")
+    checked_date = str(s.get("last_checkin_date_bj", legacy_date if s.get("checked_in_today") else "") or "")
+    reward_date = str(s.get("reward_date_bj", checked_date if s.get("today_reward") is not None else "") or "")
     return {
         "last_checked_at": float(s.get("last_checked_at") or 0),
-        "last_checkin_at": float(s.get("last_checkin_at") or 0),
+        "last_checkin_at": checked_at,
+        "last_checkin_date_bj": checked_date,
+        "reward_date_bj": reward_date,
         "last_status": str(s.get("last_status") or "never"),
         "last_message": sanitize_error(s.get("last_message") or "", 200),
         "last_period_key": str(s.get("last_period_key") or ""),
@@ -326,6 +370,13 @@ def _normalize_site(raw):
                 custom_headers[kk] = str(v or "")
     return {
         "id": sid,
+        "account_name": str(raw.get("account_name") or "").strip()[:40],
+        "identity_key": str(raw.get("identity_key") or ""),
+        "identity_source": str(raw.get("identity_source") or "unknown"),
+        "identity_verified": raw.get("identity_verified") is True,
+        "credential_fingerprint": str(raw.get("credential_fingerprint") or ""),
+        "credential_revision": int(raw.get("credential_revision") or 0),
+        "config_revision": int(raw.get("config_revision") or 0),
         "name": str(raw.get("name") or slug_from_origin(base)).strip()[:64],
         "base_url": base,
         "page_url": page_url[:240],
@@ -360,32 +411,40 @@ def _normalize_site(raw):
 def load(accounts_dir):
     with _LOCK:
         path = _file_path(accounts_dir)
-        if not accounts_dir or not os.path.exists(path):
+        if not accounts_dir:
             return _default_doc()
         try:
             with open(path, "r", encoding="utf-8") as fh:
                 raw = json.load(fh)
-        except Exception:
+            return _normalize_doc(raw)
+        except FileNotFoundError:
             return _default_doc()
-        if not isinstance(raw, dict):
-            return _default_doc()
-        sites = []
-        seen = set()
-        for item in (raw.get("sites") or []):
-            norm = _normalize_site(item)
-            if norm and norm["id"] not in seen:
-                seen.add(norm["id"])
-                sites.append(norm)
-        hours = _normalize_hours(raw.get("schedule_hours")) or list(DEFAULT_SCHEDULE_HOURS)
-        history = [h for h in (raw.get("history") or []) if isinstance(h, dict)][-MAX_HISTORY:]
-        return {
-            "schema_version": SCHEMA_VERSION,
-            "revision": int(raw.get("revision") or 0),
-            "auto_enabled": raw.get("auto_enabled") is not False,
-            "schedule_hours": hours,
-            "sites": sites,
-            "history": history,
-        }
+        except (OSError, ValueError, TypeError, OverflowError, RecursionError) as exc:
+            raise RelayConfigCorrupt("relay-checkins.json 无法读取或格式损坏，已保护原文件") from exc
+
+
+def _normalize_doc(raw):
+    if not isinstance(raw, dict) or not isinstance(raw.get("sites"), list):
+        raise ValueError("invalid relay document")
+    if raw.get("schema_version", 1) != SCHEMA_VERSION or not isinstance(raw.get("history", []), list):
+        raise ValueError("unsupported relay document")
+    sites = []
+    seen = set()
+    for item in raw["sites"]:
+        norm = _normalize_site(item)
+        if not norm or norm["id"] in seen:
+            raise ValueError("invalid or duplicate relay account")
+        seen.add(norm["id"])
+        sites.append(norm)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "revision": int(raw.get("revision") or 0),
+        "identity_salt": str(raw.get("identity_salt") or ""),
+        "auto_enabled": raw.get("auto_enabled") is not False,
+        "schedule_hours": _normalize_hours(raw.get("schedule_hours")) or list(DEFAULT_SCHEDULE_HOURS),
+        "sites": sites,
+        "history": [h for h in raw.get("history", []) if isinstance(h, dict)][-MAX_HISTORY:],
+    }
 
 
 def _save_doc(accounts_dir, doc):
@@ -435,7 +494,7 @@ def is_site_checked_in_current_period(site, now=None):
     nxt = float(st.get("next_reset_at") or 0)
     if nxt > 0:
         return now_ts < nxt
-    return str(st.get("last_date_bj") or "") == beijing_today(now_ts)
+    return st.get("last_checkin_date_bj", st.get("last_date_bj")) == beijing_today(now_ts)
 
 
 def is_site_due(site, now=None):
@@ -471,9 +530,17 @@ def redact_site(site, now=None):
     st = dict(_normalize_state(site.get("state")))
     checked_now = is_site_checked_in_current_period(site, now_ts)
     st["checked_in_now"] = checked_now
+    st["checked_in_today"] = checked_now
+    if st["reward_date_bj"] != beijing_today(now_ts):
+        st["today_reward"] = None
     custom = site.get("custom") or {}
     return {
         "id": site["id"],
+        "account_name": site.get("account_name", ""),
+        "identity_source": site.get("identity_source", "unknown"),
+        "identity_verified": bool(site.get("identity_verified")),
+        "config_revision": site.get("config_revision", 0),
+        "credential_revision": site.get("credential_revision", 0),
         "name": site["name"],
         "base_url": site["base_url"],
         "page_url": site["page_url"],
@@ -484,7 +551,8 @@ def redact_site(site, now=None):
         "turnstile_login": bool(site.get("turnstile_login")),
         "proxy_mode": site.get("proxy_mode", "system"),
         "proxy_slot": site.get("proxy_slot", ""),
-        "proxy_url": site.get("proxy_url", ""),
+        "proxy_url_masked": mask_secret(site.get("proxy_url", "")),
+        "has_custom_body": bool(custom.get("body")),
         "insecure_tls": bool(site.get("insecure_tls")),
         "auth_mode": site.get("auth_mode", "token"),
         "has_credentials": has_credentials(site),
@@ -504,7 +572,7 @@ def redact_site(site, now=None):
             "checkin_method": custom.get("checkin_method", "POST"),
             "header_names": sorted((custom.get("headers") or {}).keys()),
             "has_headers": bool(custom.get("headers")),
-            "body": custom.get("body", ""),
+            "has_custom_body": bool(custom.get("body")),
             "success_keyword": custom.get("success_keyword", ""),
         },
         "note": site.get("note", ""),
@@ -534,10 +602,14 @@ def summarize_doc(doc, now=None):
             total_balance += bal
             has_any_balance = True
         rew = _to_float(st.get("today_reward"))
-        if rew is not None and cur == "$" and st.get("last_date_bj") == today:
+        if rew is not None and cur == "$" and st.get("reward_date_bj") == today:
             today_reward += rew
+    counts = Counter(s["base_url"] for s in sites)
     return {
         "total": len(sites),
+        "site_count": len(counts),
+        "account_count": len(sites),
+        "multi_account_sites": sum(n > 1 for n in counts.values()),
         "enabled": len(enabled),
         "ready": len(ready),
         "checked_in_today": len(checked),
@@ -552,9 +624,34 @@ def summarize_doc(doc, now=None):
     }
 
 
+def _site_groups(sites):
+    groups = {}
+    for site in sites:
+        origin = site["base_url"]
+        group = groups.setdefault(origin, {
+            "origin": origin, "name": site["name"], "site_ids": [], "account_count": 0,
+            "enabled_count": 0, "checked_count": 0, "pending_count": 0, "balances_by_currency": {},
+        })
+        group["site_ids"].append(site["id"])
+        group["account_count"] += 1
+        group["enabled_count"] += int(site["enabled"])
+        st = site["state"]
+        group["checked_count"] += int(site["enabled"] and site["has_credentials"] and st["checked_in_now"])
+        group["pending_count"] += int(site["due_now"])
+        if st["balance"] is not None:
+            balances = group["balances_by_currency"]
+            currency = st["currency"]
+            balances[currency] = round(balances.get(currency, 0) + st["balance"], 4)
+    return list(groups.values())
+
+
 def load_public(accounts_dir):
-    doc = load(accounts_dir)
+    return _public_doc(load(accounts_dir))
+
+
+def _public_doc(doc):
     now_ts = time.time()
+    sites = [redact_site(s, now_ts) for s in doc["sites"]]
     return {
         "schema_version": doc["schema_version"],
         "revision": doc["revision"],
@@ -563,7 +660,9 @@ def load_public(accounts_dir):
             "schedule_hours": list(doc["schedule_hours"]),
         },
         "summary": summarize_doc(doc, now_ts),
-        "sites": [redact_site(s, now_ts) for s in doc["sites"]],
+        "sites": sites,
+        "site_groups": _site_groups(sites),
+        "capabilities": {"multi_account_import": True, "group_run": True},
         "history": list(reversed(doc["history"][-40:])),
         "templates": list(PROTOCOL_TEMPLATES),
         "adapters": [{"id": k, "label": ADAPTER_LABELS[k]} for k in ADAPTERS],
@@ -589,7 +688,60 @@ def has_due_sites(accounts_dir, now=None):
 
 # ---- 增删改与预设导入 ---------------------------------------------------------
 
-def save_site(accounts_dir, payload):
+def _new_site_id(origin, existing):
+    while True:
+        sid = slug_from_origin(origin) + "-" + secrets.token_hex(6)
+        if sid not in existing:
+            return sid
+
+
+def _identity_hint(site):
+    claims = _jwt_claims(site.get("auth_token"))
+    uid = str(site.get("user_id") or "").strip()
+    if uid:
+        return "uid", uid, "newapi_user"
+    for field in ("sub", "user_id", "uid", "email"):
+        value = claims.get(field)
+        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
+            value = str(value).strip()
+            if field == "email":
+                return "email", value.casefold(), "jwt"
+            return "uid", value, "jwt"
+    return None
+
+
+def _digest(doc, origin, kind, value):
+    if not doc.get("identity_salt"):
+        doc["identity_salt"] = secrets.token_hex(32)
+    data = json.dumps([origin, kind, value], separators=(",", ":")).encode()
+    return "v1:" + kind + ":" + hmac.new(doc["identity_salt"].encode(), data, hashlib.sha256).hexdigest()
+
+
+def _credential_fingerprint(doc, site):
+    # Cookie order and separator whitespace can vary between browser exports.
+    pairs = []
+    for part in site.get("cookie", "").split(";"):
+        name, _, value = part.partition("=")
+        if name.strip():
+            pairs.append((name.strip(), value.strip()))
+    pairs.sort()
+    auth = site.get("auth_token") or ""
+    if auth or pairs:
+        return _digest(doc, site["base_url"], "credential", [auth, pairs])
+    if site.get("refresh_token"):
+        return _digest(doc, site["base_url"], "refresh", site["refresh_token"])
+    return ""
+
+
+def _set_identity(doc, site, verified=None):
+    identity = verified or _identity_hint(site)
+    site["credential_fingerprint"] = _credential_fingerprint(doc, site)
+    site["identity_key"] = _digest(doc, site["base_url"], *identity[:2]) if identity else ""
+    site["identity_source"] = identity[2] if identity else ("cookie" if site.get("cookie") else "unknown")
+    site["identity_verified"] = bool(verified)
+
+
+def save_site(accounts_dir, payload, *, verified_identity=None):
     """新增或更新单个中转站（或更新全局定时配置）；留空凭据默认保留磁盘已有值。"""
     if not isinstance(payload, dict):
         raise ValueError("payload must be an object")
@@ -607,7 +759,7 @@ def save_site(accounts_dir, payload):
                 doc["schedule_hours"] = hrs
             if "site" not in payload and "base_url" not in payload:
                 _save_doc(accounts_dir, doc)
-                return load_public(accounts_dir)
+                return _public_doc(doc)
 
         raw = payload.get("site") if isinstance(payload.get("site"), dict) else payload
         if not isinstance(raw, dict):
@@ -615,12 +767,14 @@ def save_site(accounts_dir, payload):
 
         existing_map = {s["id"]: s for s in doc["sites"]}
         old = existing_map.get(str(raw.get("id") or "").strip()) or {}
+        if old and "config_revision" in raw and raw["config_revision"] != old["config_revision"]:
+            raise RelayConflict("revision_conflict", "账号配置已变化，请刷新后再试")
 
         merged = dict(old)
         for k in (
             "id", "name", "base_url", "page_url", "api_base_url", "adapter",
-            "enabled", "turnstile_login", "proxy_mode", "proxy_slot", "proxy_url",
-            "insecure_tls", "auth_mode", "user_id", "email", "note",
+            "enabled", "turnstile_login", "proxy_mode", "proxy_slot",
+            "insecure_tls", "auth_mode", "user_id", "email", "note", "account_name",
         ):
             if k in raw:
                 merged[k] = raw[k]
@@ -631,6 +785,7 @@ def save_site(accounts_dir, payload):
             ("refresh_token", "clear_refresh_token"),
             ("cookie", "clear_cookie"),
             ("password", "clear_password"),
+            ("proxy_url", "clear_proxy_url"),
         ):
             if raw.get(clr_k):
                 merged[sec_k] = ""
@@ -646,9 +801,13 @@ def save_site(accounts_dir, payload):
         if isinstance(raw.get("custom"), dict):
             old_c = old.get("custom") if isinstance(old.get("custom"), dict) else {}
             new_c = dict(old_c)
-            for ck in ("status_url", "checkin_url", "checkin_method", "body", "success_keyword"):
+            for ck in ("status_url", "checkin_url", "checkin_method", "success_keyword"):
                 if ck in raw["custom"]:
                     new_c[ck] = raw["custom"][ck]
+            if raw["custom"].get("clear_body"):
+                new_c["body"] = ""
+            elif raw["custom"].get("body"):
+                new_c["body"] = raw["custom"]["body"]
             if isinstance(raw["custom"].get("headers"), dict) and raw["custom"]["headers"]:
                 new_c["headers"] = raw["custom"]["headers"]
             elif raw["custom"].get("clear_headers"):
@@ -665,27 +824,22 @@ def save_site(accounts_dir, payload):
                 norm["state"]["last_status"] = "never"
                 norm["state"]["last_message"] = "已更新凭据，待检测"
 
-        # 新增站点若 id 冲突且未传原 id，自动追加数字后缀支持同站多账号
-        if not old and norm["id"] in existing_map:
-            base_id = norm["id"]
-            n = 2
-            while f"{base_id}-{n}" in existing_map:
-                n += 1
-            norm["id"] = f"{base_id}-{n}"
-
-        updated = []
-        replaced = False
-        for s in doc["sites"]:
-            if s["id"] == norm["id"]:
-                updated.append(norm)
-                replaced = True
-            else:
-                updated.append(s)
-        if not replaced:
-            updated.append(norm)
-        doc["sites"] = updated
+        if old and old["base_url"] != norm["base_url"] and has_credentials(old):
+            raise RelayConflict("origin_mismatch", "已绑定凭据的账号不能更换站点，请新增账号")
+        if not old and (not raw.get("id") or norm["id"] in existing_map):
+            norm["id"] = _new_site_id(norm["base_url"], existing_map)
+        fields = ("base_url", "auth_token", "refresh_token", "cookie", "user_id", "email", "password",
+                  "auth_mode", "custom", "adapter", "turnstile_login")
+        changed = any(norm[k] != old.get(k) for k in fields)
+        # A deleted and re-created explicit ID must also invalidate old workers.
+        norm["credential_revision"] = old.get("credential_revision", doc["revision"]) + int(changed)
+        norm["config_revision"] = old.get("config_revision", 0) + 1
+        if verified_identity or changed or not norm["credential_fingerprint"]:
+            _set_identity(doc, norm, verified_identity)
+        existing_map[norm["id"]] = norm
+        doc["sites"] = list(existing_map.values())
         _save_doc(accounts_dir, doc)
-        out = load_public(accounts_dir)
+        out = _public_doc(doc)
         out["saved_site"] = redact_site(norm)
         return out
 
@@ -737,7 +891,6 @@ def batch_add_urls(accounts_dir, raw_urls, proxy_mode="system", proxy_slot="", p
         raise ValueError("未识别到有效网址，请粘贴以 https:// 开头的站点地址（支持多行）")
     items = items[:20]
 
-    import concurrent.futures
     existing_origins = {s["base_url"] for s in load(accounts_dir).get("sites") or []}
     to_probe = [it for it in items if it["origin"] not in existing_origins]
     skipped = [it["origin"] for it in items if it["origin"] in existing_origins]
@@ -752,7 +905,7 @@ def batch_add_urls(accounts_dir, raw_urls, proxy_mode="system", proxy_slot="", p
 
     probed = []
     if to_probe:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(to_probe))) as ex:
+        with ThreadPoolExecutor(max_workers=min(4, len(to_probe))) as ex:
             probed = list(ex.map(_probe_one, to_probe))
 
     added = []
@@ -760,7 +913,6 @@ def batch_add_urls(accounts_dir, raw_urls, proxy_mode="system", proxy_slot="", p
     for it, det in probed:
         if det.get("ok"):
             site_payload = {
-                "id": det["id"],
                 "name": det["name"] or it["name_hint"] or slug_from_origin(it["origin"]),
                 "base_url": det["base_url"],
                 "page_url": it["url"],
@@ -774,14 +926,12 @@ def batch_add_urls(accounts_dir, raw_urls, proxy_mode="system", proxy_slot="", p
                 "insecure_tls": bool(insecure_tls),
                 "note": det.get("hint") or "",
             }
-            save_site(accounts_dir, site_payload)
-            added.append({"name": site_payload["name"], "base_url": site_payload["base_url"], "adapter": site_payload["adapter"]})
         elif det.get("cf_blocked"):
             failed.append({"url": it["url"], "error": det.get("error") or "触发 Cloudflare / 人机验证"})
+            continue
         else:
             fallback_name = it["name_hint"] or slug_from_origin(it["origin"])
             site_payload = {
-                "id": slug_from_origin(it["origin"]),
                 "name": fallback_name,
                 "base_url": it["origin"],
                 "page_url": it["url"],
@@ -793,8 +943,12 @@ def batch_add_urls(accounts_dir, raw_urls, proxy_mode="system", proxy_slot="", p
                 "insecure_tls": bool(insecure_tls),
                 "note": det.get("error") or "待首次检测自动识别协议",
             }
+        with _LOCK:
+            if any(s["base_url"] == it["origin"] for s in load(accounts_dir)["sites"]):
+                skipped.append(it["origin"])
+                continue
             save_site(accounts_dir, site_payload)
-            added.append({"name": fallback_name, "base_url": it["origin"], "adapter": "auto"})
+        added.append({k: site_payload[k] for k in ("name", "base_url", "adapter")})
 
     out = load_public(accounts_dir)
     out["added"] = added
@@ -844,8 +998,15 @@ def _resolve_proxy_url(accounts_dir, site_or_opts):
         return ""
 
 
+class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if normalize_origin(req.full_url) != normalize_origin(newurl):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _build_opener(proxy_url="", insecure_tls=False):
-    handlers = []
+    handlers = [_SameOriginRedirect()]
     if proxy_url:
         handlers.append(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
     else:
@@ -1174,6 +1335,10 @@ def parse_paste_import(raw_text):
         "cookie": "",
         "user_id": "",
         "name": "",
+        "username": "",
+        "email": "",
+        "account_name": "",
+        "account_note": "",
     }
     # 1. JSON 格式（一键浏览器提取脚本输出）
     stripped = text.strip()
@@ -1190,6 +1355,8 @@ def parse_paste_import(raw_text):
                 result["cookie"] = str(obj.get("cookie") or "").strip()
                 result["user_id"] = str(obj.get("user_id") or obj.get("new_api_user") or "").strip()
                 result["name"] = str(obj.get("name") or obj.get("site_name") or "").strip()
+                for field in ("username", "email", "account_name", "account_note"):
+                    result[field] = str(obj.get(field) or "").strip()
                 if result["auth_token"] or result["refresh_token"] or result["cookie"]:
                     return result
                 if result["url"]:
@@ -1247,102 +1414,192 @@ def parse_paste_import(raw_text):
     return result
 
 
-def import_from_paste(accounts_dir, raw_text, proxy_mode="system", proxy_slot="", proxy_url=""):
-    """根据粘贴内容自动匹配已有站点更新凭据，或自动探测并新建站点。"""
+def _verify_import_identity(accounts_dir, site):
+    """Read the current principal without using any previously stored credentials."""
+    origin = site["base_url"]
+    url = urllib.parse.urlsplit(origin)
+    if url.scheme != "https" and url.hostname not in ("127.0.0.1", "::1", "localhost"):
+        return None
+    adapter = site["adapter"]
+    if adapter.startswith("sub2api_"):
+        path, source = "/api/v1/auth/me", "sub2api_me"
+    elif adapter == "newapi_checkin":
+        path, source = "/api/user/self", "newapi_self"
+    elif adapter == "session_api_checkin":
+        path, source = "/api/me", "session_me"
+    else:
+        return None
+    headers = {}
+    if site.get("auth_token"):
+        headers["Authorization"] = "Bearer " + site["auth_token"]
+    if site.get("cookie") and source != "sub2api_me":
+        headers["Cookie"] = site["cookie"]
+    if not headers:
+        return None
+    if site.get("user_id") and source == "newapi_self":
+        headers["New-Api-User"] = site["user_id"]
+    res = _http_request(origin + path, headers=headers, timeout=5,
+                        proxy_url=_resolve_proxy_url(accounts_dir, site))
+    body = res.get("json")
+    if res.get("cf_blocked"):
+        raise ValueError("站点要求人工验证，请先在浏览器完成验证")
+    if res.get("status") in (401, 403):
+        # The supplied principal was explicitly rejected. An unverified hint
+        # must not replace a working account on this basis.
+        site["identity_rejected"] = True
+        return None
+    if not res.get("ok") or not isinstance(body, dict):
+        return None
+    if body.get("success") is False or body.get("ok") is False or body.get("code") not in (None, 0, 200):
+        return None
+    profile = body.get("user") if source == "session_me" else body.get("data", body)
+    if not isinstance(profile, dict):
+        return None
+    uid = profile.get("id") or profile.get("user_id")
+    uid = str(uid).strip() if type(uid) in (int, str) else ""
+    if uid:
+        if source == "newapi_self" and site.get("user_id") and site["user_id"] != uid:
+            raise RelayConflict("identity_mismatch", "站点返回的账号与指定 User ID 不一致")
+        return "uid", uid, source
+    email = profile.get("email")
+    email = email.strip().casefold() if isinstance(email, str) else ""
+    return ("email", email, source) if email else None
+
+
+def _import_candidates(doc, origin, target):
+    sites = [s for s in doc["sites"] if s["base_url"] == origin]
+    if target:
+        selected = next((s for s in doc["sites"] if s["id"] == target), None)
+        if not selected:
+            raise KeyError("未找到目标账号")
+        if selected["base_url"] != origin:
+            raise RelayConflict("origin_mismatch", "导入网址与目标账号的站点不一致")
+        return [selected]
+    return sites
+
+
+def _resolve_import(doc, candidates, site, mode):
+    if mode == "add_new" or not candidates:
+        return None, "add_new" if mode == "add_new" else "new_origin"
+    if len(candidates) == 1 and not has_credentials(candidates[0]):
+        return candidates[0], "placeholder"
+    same = []
+    distinct = 0
+    for old in candidates:
+        if not old["credential_fingerprint"] and not old["identity_verified"]:
+            _set_identity(doc, old)
+        old_key, new_key = old["identity_key"], site["identity_key"]
+        comparable = old_key and new_key and old_key.rpartition(":")[0] == new_key.rpartition(":")[0]
+        equal_credential = bool(site["credential_fingerprint"]) and (
+            old["credential_fingerprint"] == site["credential_fingerprint"])
+        if comparable and old_key != new_key:
+            if mode == "update" or equal_credential:
+                raise RelayConflict("identity_mismatch", "该凭据属于其他账号", [old])
+            distinct += 1
+        elif mode == "update":
+            return old, "target_site_id"
+        elif equal_credential:
+            same.append((old, "credential_fingerprint"))
+        elif comparable and not site.get("identity_rejected") and (
+                site["identity_verified"] or not old["identity_verified"]):
+            same.append((old, "identity_key"))
+    if len(same) == 1:
+        return same[0]
+    if distinct == len(candidates):
+        return None, "distinct_identity"
+    raise RelayConflict("identity_ambiguous", "无法唯一确认账号，请选择新增或指定更新账号", candidates)
+
+
+def import_from_paste(accounts_dir, raw_text, proxy_mode="system", proxy_slot="", proxy_url="",
+                      import_mode="auto", target_site_id=None, expected_origin=None, account_name=None,
+                      note=None, target_id=None):
+    mode = str(import_mode or "auto").strip().lower()
+    if mode not in ("auto", "smart", "add_new", "update"):
+        raise ValueError("invalid import_mode")
+    target = str(target_site_id or target_id or "").strip()
+    if target_site_id and target_id and target_site_id != target_id:
+        raise ValueError("conflicting target IDs")
+    if mode == "update" and not target:
+        raise ValueError("target_site_id required")
+    if mode == "add_new":
+        target = ""
+    elif target and mode != "update":
+        raise ValueError("target_site_id requires update mode")
     parsed = parse_paste_import(raw_text)
     origin = normalize_origin(parsed["url"])
     if not origin:
-        raise ValueError("粘贴内容缺少站点网址（url/origin），请确认是在已登录的中转站网页控制台里运行的提取代码")
-
-    doc = load(accounts_dir)
-    matched = None
-    for s in doc["sites"]:
-        if s["base_url"] == origin:
-            matched = s
-            break
-
-    if matched:
-        upd = {"id": matched["id"]}
-        if parsed["auth_token"]:
-            upd["auth_token"] = parsed["auth_token"]
-        if parsed["refresh_token"]:
-            upd["refresh_token"] = parsed["refresh_token"]
-        if parsed["cookie"]:
-            upd["cookie"] = parsed["cookie"]
-            if not parsed["auth_token"]:
-                upd["auth_mode"] = "cookie"
-        if parsed["user_id"]:
-            upd["user_id"] = parsed["user_id"]
-        if matched.get("adapter") in ("auto", "custom_http"):
-            det_u = detect_site(
-                parsed.get("page_url") or parsed["url"], accounts_dir=accounts_dir,
-                proxy_mode=matched.get("proxy_mode") or proxy_mode,
-                proxy_slot=matched.get("proxy_slot") or proxy_slot,
-                proxy_url=matched.get("proxy_url") or proxy_url,
-            )
-            if det_u.get("ok") and det_u.get("adapter") and det_u["adapter"] != "custom_http":
-                upd["adapter"] = det_u["adapter"]
-                if det_u.get("turnstile_login"):
-                    upd["turnstile_login"] = True
-        res = save_site(accounts_dir, upd)
-        res["matched_existing"] = True
-        return res
-
-    # 若粘贴的是 /api/... 的 cURL，优先用 Referer 作为页面跳转地址（否则回退站点根路径）
-    friendly_page = parsed.get("page_url") or (
-        origin if "/api/" in urllib.parse.urlparse(parsed["url"]).path.lower() else parsed["url"]
-    )
-    det = detect_site(
-        friendly_page or parsed["url"], accounts_dir=accounts_dir,
-        proxy_mode=proxy_mode, proxy_slot=proxy_slot, proxy_url=proxy_url,
-    )
-    if not det.get("ok"):
-        # 探测失败仍允许保存基础条目，方便用户手动选协议
-        new_site = {
-            "id": slug_from_origin(origin),
-            "name": parsed["name"] or slug_from_origin(origin),
-            "base_url": origin,
-            "page_url": friendly_page or origin,
-            "api_base_url": origin + "/v1",
-            "adapter": "sub2api_redeem" if parsed["auth_token"] else "session_api_checkin",
-            "proxy_mode": proxy_mode or "system",
-            "proxy_slot": proxy_slot or "",
-            "proxy_url": proxy_url or "",
-        }
-    else:
-        new_site = {
-            "id": det["id"],
-            "name": parsed["name"] or det["name"],
-            "base_url": det["base_url"],
-            "page_url": friendly_page or det["page_url"],
-            "api_base_url": det["api_base_url"],
-            "adapter": det["adapter"],
-            "turnstile_login": bool(det.get("turnstile_login")),
-            "proxy_mode": proxy_mode or "system",
-            "proxy_slot": proxy_slot or "",
-            "proxy_url": proxy_url or "",
-        }
-
+        raise ValueError("粘贴内容缺少站点网址（url/origin）")
+    if expected_origin and normalize_origin(expected_origin) != origin:
+        raise RelayConflict("origin_mismatch", "导入网址与预期站点不一致")
+    page = parsed.get("page_url") or parsed["url"]
+    if normalize_origin(page) != origin or "/api/" in urllib.parse.urlsplit(page).path.lower():
+        page = origin
+    page = origin + urllib.parse.urlsplit(page).path if "://" in page else origin
+    snapshot = _import_candidates(load(accounts_dir), origin, target)
+    template = snapshot[0] if snapshot else {}
+    site = {"base_url": origin, "page_url": page, "proxy_mode": proxy_mode,
+            "proxy_slot": proxy_slot, "proxy_url": proxy_url}
+    if template.get("adapter", "auto") in ("auto", "custom_http"):
+        detected = detect_site(page, accounts_dir=accounts_dir, proxy_mode=proxy_mode,
+                               proxy_slot=proxy_slot, proxy_url=proxy_url)
+        if detected.get("cf_blocked"):
+            raise ValueError("站点要求人工验证，请先在浏览器完成验证")
+        template = detected if detected.get("ok") else template
+    site.update(name=parsed["name"] or template.get("name") or slug_from_origin(origin),
+                adapter=template.get("adapter") or "auto",
+                api_base_url=template.get("api_base_url") or origin + "/v1",
+                turnstile_login=bool(template.get("turnstile_login")))
+    credentials = {k: parsed[k] for k in ("auth_token", "refresh_token", "cookie", "user_id") if parsed[k]}
     if parsed["auth_token"]:
-        new_site["auth_token"] = parsed["auth_token"]
-        new_site["auth_mode"] = "newapi_token" if (new_site.get("adapter") == "newapi_checkin" and parsed["user_id"]) else "token"
-    if parsed["refresh_token"]:
-        new_site["refresh_token"] = parsed["refresh_token"]
-    if parsed["cookie"]:
-        new_site["cookie"] = parsed["cookie"]
-        if not parsed["auth_token"]:
-            new_site["auth_mode"] = "cookie"
-    if parsed["user_id"]:
-        new_site["user_id"] = parsed["user_id"]
-
-    res = save_site(accounts_dir, new_site)
-    res["matched_existing"] = False
-    return res
+        credentials["auth_mode"] = "newapi_token" if site["adapter"] == "newapi_checkin" else "token"
+    elif parsed["cookie"]:
+        credentials["auth_mode"] = "cookie"
+    site.update(credentials)
+    verified = _verify_import_identity(accounts_dir, site)
+    # Probe outside the file lock, then match against the latest saved accounts.
+    with _LOCK:
+        doc = load(accounts_dir)
+        candidates = _import_candidates(doc, origin, target)
+        _set_identity(doc, site, verified)
+        matched, reason = _resolve_import(doc, candidates, site, mode)
+        if matched:
+            prior = next((s for s in snapshot if s["id"] == matched["id"]), None)
+            if (prior and prior["credential_revision"] != matched["credential_revision"]
+                    and matched["credential_fingerprint"] != site["credential_fingerprint"]):
+                raise RelayConflict("revision_conflict", "验证期间目标凭据已更新", candidates)
+            payload = dict(credentials, id=matched["id"])
+            if matched["adapter"] in ("auto", "custom_http") and site["adapter"] not in ("auto", "custom_http"):
+                payload.update(adapter=site["adapter"], turnstile_login=site["turnstile_login"])
+            # A replacement session must not inherit a different login method.
+            if (matched["credential_fingerprint"] != site["credential_fingerprint"]
+                    and reason != "placeholder"):
+                payload["clear_cookie"] = not parsed["cookie"]
+                payload["clear_token"] = not parsed["auth_token"]
+                if not site["identity_key"] or matched["identity_key"] != site["identity_key"]:
+                    payload["clear_refresh_token"] = not parsed["refresh_token"]
+                    payload["clear_password"] = True
+                    payload["email"] = ""
+                    payload["user_id"] = parsed["user_id"]
+        else:
+            payload = site
+            payload["id"] = _new_site_id(origin, {s["id"] for s in doc["sites"]})
+        alias = account_name if account_name is not None else parsed["account_name"]
+        if not matched and not alias:
+            alias = _mask_email_or_name(parsed["username"] or parsed["email"])
+        if alias or account_name is not None:
+            payload["account_name"] = alias
+        if note is not None or parsed["account_note"]:
+            payload["note"] = note if note is not None else parsed["account_note"]
+        result = save_site(accounts_dir, payload, verified_identity=verified)
+        result.update(ok=True, matched_existing=bool(matched), match_reason=reason,
+                      import_action="updated" if matched else "created")
+        return result
 
 
 # ---- Sub2API 自动续期与状态/签到适配器 ----------------------------------------
 
-def _persist_site_update(accounts_dir, site_id, token_updates=None, state_updates=None, history_entry=None):
+def _persist_site_update(accounts_dir, site_id, token_updates=None, state_updates=None, history_entry=None,
+                         *, expected_credential_revision=None):
     with _LOCK:
         doc = load(accounts_dir)
         target = None
@@ -1350,12 +1607,20 @@ def _persist_site_update(accounts_dir, site_id, token_updates=None, state_update
             if s["id"] == site_id:
                 target = s
                 break
+        if expected_credential_revision is not None and (
+                not target or target["credential_revision"] != expected_credential_revision):
+            raise _StaleRun()
         if not target:
             return None
         if token_updates:
             for k in ("auth_token", "refresh_token", "adapter", "turnstile_login"):
                 if k in token_updates and token_updates[k] is not None:
                     target[k] = token_updates[k]
+            target["credential_revision"] += 1
+            if target["identity_verified"]:
+                target["credential_fingerprint"] = _credential_fingerprint(doc, target)
+            else:
+                _set_identity(doc, target)
         if state_updates:
             st = _normalize_state(target.get("state"))
             extra = dict(st.get("extra") or {})
@@ -1370,6 +1635,11 @@ def _persist_site_update(accounts_dir, site_id, token_updates=None, state_update
         _save_doc(accounts_dir, doc)
         return target
 
+
+def _commit_credentials(accounts_dir, site, **updates):
+    saved = _persist_site_update(accounts_dir, site["id"], token_updates=updates,
+                                 expected_credential_revision=site["credential_revision"])
+    site.update(saved)
 
 def _sub2api_refresh_token(accounts_dir, site, proxy_url):
     """使用 refresh_token 静默轮换 Sub2API JWT；无 Turnstile 时可选邮箱密码兜底。"""
@@ -1389,13 +1659,8 @@ def _sub2api_refresh_token(accounts_dir, site, proxy_url):
         new_tok = str(data.get("access_token") or data.get("token") or "").strip()
         new_rt = str(data.get("refresh_token") or "").strip()
         if res.get("ok") and new_tok:
-            site["auth_token"] = new_tok
-            if new_rt:
-                site["refresh_token"] = new_rt
-            _persist_site_update(accounts_dir, site["id"], token_updates={
-                "auth_token": new_tok,
-                "refresh_token": site["refresh_token"],
-            })
+            _commit_credentials(accounts_dir, site, auth_token=new_tok,
+                                refresh_token=new_rt or site["refresh_token"])
             return True, "refresh_token 自动续期成功"
 
     # 仅在未开启 Turnstile 且用户显式配置了邮箱密码时尝试密码登录
@@ -1414,13 +1679,8 @@ def _sub2api_refresh_token(accounts_dir, site, proxy_url):
         new_tok = str(data.get("access_token") or data.get("token") or "").strip()
         new_rt = str(data.get("refresh_token") or "").strip()
         if res.get("ok") and new_tok:
-            site["auth_token"] = new_tok
-            if new_rt:
-                site["refresh_token"] = new_rt
-            _persist_site_update(accounts_dir, site["id"], token_updates={
-                "auth_token": new_tok,
-                "refresh_token": site["refresh_token"],
-            })
+            _commit_credentials(accounts_dir, site, auth_token=new_tok,
+                                refresh_token=new_rt or site["refresh_token"])
             return True, "账号密码重新登录获取 Token 成功"
         msg = (j.get("message") or j.get("error") or res.get("error") or "登录失败")
         return False, sanitize_error(msg)
@@ -1513,11 +1773,8 @@ def _ensure_resolved_adapter(accounts_dir, site, proxy_url):
         insecure_tls=bool(site.get("insecure_tls")),
     )
     resolved = det.get("adapter") if det.get("ok") else "sub2api_redeem"
-    site["adapter"] = resolved
-    _persist_site_update(accounts_dir, site["id"], token_updates={
-        "adapter": resolved,
-        "turnstile_login": bool(det.get("turnstile_login")) if det.get("ok") else None,
-    })
+    _commit_credentials(accounts_dir, site, adapter=resolved,
+                        turnstile_login=bool(det.get("turnstile_login")) if det.get("ok") else None)
     return resolved
 
 
@@ -2150,15 +2407,65 @@ def _exec_custom_http(site, do_checkin, proxy_url):
 
 # ---- 统一对外执行入口 ---------------------------------------------------------
 
-def run_site(accounts_dir, site_id, do_checkin=True, trigger="manual", force=False):
-    """对单个站点执行状态查询或签到，并原子持久化状态与历史记录。"""
-    doc = load(accounts_dir)
-    site = next((dict(s) for s in doc["sites"] if s["id"] == site_id), None)
-    if not site:
-        return {"ok": False, "site_id": site_id, "error": "未找到该中转站"}
+def run_site(accounts_dir, site_id, do_checkin=True, trigger="manual", force=False, *, batch_site=None):
+    """Share the same account reservation and origin gate across HTTP and scheduler runs."""
+    directory = os.path.normcase(os.path.realpath(accounts_dir))
+    key = (directory, site_id)
+    with _LOCK:
+        if key in _INFLIGHT:
+            return {"ok": True, "skipped": True, "status": "inflight", "site_id": site_id,
+                    "message": "该账号已有任务执行中"}
+        site = batch_site or next((s for s in load(accounts_dir)["sites"] if s["id"] == site_id), None)
+        if not site:
+            return {"ok": False, "site_id": site_id, "error": "未找到该中转站"}
+        _INFLIGHT.add(key)
+        origin = site["base_url"]
+        # Keep the gap across concurrent batches and individual HTTP requests.
+        now = time.monotonic()
+        for group, previous in list(_ORIGIN_LOCKS.items()):
+            if not previous.users and previous.ready_at <= now:
+                del _ORIGIN_LOCKS[group]
+        gate = _ORIGIN_LOCKS.setdefault((directory, origin), _OriginGate())
+        gate.users += 1
+    started = time.monotonic()
+    try:
+        with gate.lock:
+            wait = gate.ready_at - time.monotonic()
+            if gate.last_id != key and wait > 0:
+                time.sleep(wait)
+            # Credentials may have changed while this account waited behind a sibling.
+            current = next((s for s in load(accounts_dir)["sites"] if s["id"] == site_id), None)
+            if not current or current["base_url"] != origin or current["credential_revision"] != site["credential_revision"]:
+                raise _StaleRun()
+            if batch_site and (not current["enabled"] or (do_checkin and not force and not is_site_due(current))):
+                return {"ok": True, "skipped": True, "status": "not_due", "site_id": site_id,
+                        "message": "账号已停用或当前无需签到"}
+            try:
+                result = _execute_site(accounts_dir, current, do_checkin, trigger, force)
+            finally:
+                gate.last_id = key
+                gate.ready_at = time.monotonic() + random.uniform(1.2, 2.8)
+            result["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+            return result
+    except _StaleRun:
+        return {"ok": False, "skipped": True, "status": "stale_result", "site_id": site_id,
+                "message": "凭据已变更或账号已删除，已丢弃旧结果"}
+    finally:
+        with _LOCK:
+            _INFLIGHT.discard(key)
+            gate.users -= 1
 
+
+class _OriginGate:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.users = 0
+        self.last_id = None
+        self.ready_at = 0.0
+
+
+def _execute_site(accounts_dir, site, do_checkin, trigger, force):
     now_ts = time.time()
-    today = beijing_today(now_ts)
     if do_checkin and not force and is_site_checked_in_current_period(site, now_ts):
         return {
             "ok": True,
@@ -2176,13 +2483,12 @@ def run_site(accounts_dir, site_id, do_checkin=True, trigger="manual", force=Fal
             "last_checked_at": now_ts,
             "last_status": "auth_expired",
             "last_message": msg,
-        })
+        }, expected_credential_revision=site["credential_revision"])
         return {"ok": False, "site_id": site["id"], "site_name": site["name"], "status": "auth_expired", "message": msg}
 
-    proxy_url = _resolve_proxy_url(accounts_dir, site)
-    adapter = _ensure_resolved_adapter(accounts_dir, site, proxy_url)
-
     try:
+        proxy_url = _resolve_proxy_url(accounts_dir, site)
+        adapter = _ensure_resolved_adapter(accounts_dir, site, proxy_url)
         if adapter == "sub2api_redeem":
             res = _exec_sub2api_redeem(accounts_dir, site, do_checkin, proxy_url)
         elif adapter == "sub2api_user_checkin":
@@ -2197,9 +2503,13 @@ def run_site(accounts_dir, site_id, do_checkin=True, trigger="manual", force=Fal
             res = _exec_session_api_checkin(accounts_dir, site, do_checkin, proxy_url)
         else:
             res = _exec_custom_http(site, do_checkin, proxy_url)
+    except (_StaleRun, RelayConfigCorrupt):
+        raise
     except Exception as exc:
         res = {"ok": False, "status": "error", "message": sanitize_error(f"执行异常: {exc}")}
 
+    now_ts = time.time()
+    today = beijing_today(now_ts)
     st_updates = dict(res.get("state") or {})
     st_updates["last_checked_at"] = now_ts
     st_updates["last_status"] = str(res.get("status") or ("ok" if res.get("ok") else "error"))
@@ -2208,6 +2518,14 @@ def run_site(accounts_dir, site_id, do_checkin=True, trigger="manual", force=Fal
     if do_checkin and res.get("ok") and res.get("status") in ("ok", "already"):
         st_updates["last_checkin_at"] = now_ts
         st_updates["checked_in_today"] = True
+    if res.get("ok") and st_updates.get("checked_in_today"):
+        st_updates["last_checkin_date_bj"] = today
+    if res.get("ok") and st_updates.get("today_reward") is not None:
+        st_updates["reward_date_bj"] = today
+    elif site["state"]["reward_date_bj"] != today:
+        st_updates["today_reward"] = None
+    if "checked_in_today" not in st_updates and not is_site_checked_in_current_period(site, now_ts):
+        st_updates["checked_in_today"] = False
 
     hist = None
     if do_checkin or not res.get("ok"):
@@ -2215,6 +2533,7 @@ def run_site(accounts_dir, site_id, do_checkin=True, trigger="manual", force=Fal
             "ts": beijing_iso(now_ts),
             "site_id": site["id"],
             "site_name": site["name"],
+            "account_name": site["account_name"],
             "action": "checkin" if do_checkin else "status",
             "ok": bool(res.get("ok")),
             "status": st_updates["last_status"],
@@ -2224,7 +2543,8 @@ def run_site(accounts_dir, site_id, do_checkin=True, trigger="manual", force=Fal
             "trigger": str(trigger or "manual"),
         }
 
-    saved = _persist_site_update(accounts_dir, site["id"], state_updates=st_updates, history_entry=hist)
+    saved = _persist_site_update(accounts_dir, site["id"], state_updates=st_updates, history_entry=hist,
+                                 expected_credential_revision=site["credential_revision"])
     return {
         "ok": bool(res.get("ok")),
         "site_id": site["id"],
@@ -2237,82 +2557,165 @@ def run_site(accounts_dir, site_id, do_checkin=True, trigger="manual", force=Fal
     }
 
 
-def run_all(accounts_dir, do_checkin=True, trigger="manual", force=False, logger=None):
-    """批量对所有启用且已配置凭据的站点执行状态刷新或自动签到（错峰防风控、单站隔离）。"""
-    doc = load(accounts_dir)
-    sites = [s for s in doc["sites"] if s.get("enabled") is not False]
+def _run_origin(accounts_dir, sites, do_checkin, trigger, force):
     results = []
-    ok_cnt = 0
-    already_cnt = 0
-    fail_cnt = 0
-    skipped_cnt = 0
-    ran_any = False
-
     for site in sites:
-        if not has_credentials(site):
-            skipped_cnt += 1
-            continue
-        if do_checkin and not force and not is_site_due(site):
-            skipped_cnt += 1
-            if is_site_checked_in_current_period(site):
-                already_cnt += 1
-            continue
-        if ran_any:
-            time.sleep(random.uniform(1.2, 2.8))
-        ran_any = True
-        r = run_site(accounts_dir, site["id"], do_checkin=do_checkin, trigger=trigger, force=force)
-        results.append(r)
-        if r.get("ok"):
-            if r.get("status") == "already":
-                already_cnt += 1
-            else:
-                ok_cnt += 1
-            if logger:
-                logger(f"✓ 中转站 [{site['name']}] {r.get('message') or '完成'}")
-        else:
-            fail_cnt += 1
-            if logger:
-                logger(f"! 中转站 [{site['name']}] {r.get('message') or '失败'}")
-
-    pub = load_public(accounts_dir)
-    return {
-        "ok": True,
-        "action": "checkin" if do_checkin else "status",
-        "succeeded": ok_cnt,
-        "already": already_cnt,
-        "failed": fail_cnt,
-        "skipped": skipped_cnt,
-        "results": results,
-        "summary": pub["summary"],
-        "sites": pub["sites"],
-        "history": pub["history"],
-    }
+        try:
+            result = run_site(accounts_dir, site["id"], do_checkin=do_checkin, trigger=trigger, force=force,
+                              batch_site=site)
+        except RelayConfigCorrupt:
+            raise
+        except Exception as exc:
+            result = {"site_id": site["id"], "ok": False, "status": "error",
+                      "message": "账号执行失败: " + type(exc).__name__}
+        results.append(result)
+    return results
 
 
-def build_egg_pool_payload(accounts_dir, site_id, api_key="", prefix=""):
-    """将已配置的中转站一键生成外部渠道（wb_egg_pools）标准配置，打通签到额度 → 网关调度闭环。"""
+def _selected_ids(site_ids):
+    if not isinstance(site_ids, (list, tuple)) or any(not isinstance(s, str) or not s.strip() for s in site_ids):
+        raise ValueError("site_ids must be an array of account IDs")
+    return list(dict.fromkeys(s.strip() for s in site_ids))
+
+
+def run_all(accounts_dir, do_checkin=True, trigger="manual", force=False, logger=None,
+            site_ids=None, origin=None):
+    """Execute enabled accounts in document order within each origin, up to eight origins at once."""
     doc = load(accounts_dir)
-    site = next((s for s in doc["sites"] if s["id"] == site_id), None)
-    if not site:
-        raise KeyError("未找到该中转站: " + str(site_id))
-    slug = re.sub(r"[^a-z0-9]+", "", site["id"].lower())[:12] or "relay"
-    pfx = str(prefix or "").strip()
-    if not pfx:
-        pfx = slug[:6] + "/"
-    if not pfx.endswith("/"):
-        pfx += "/"
-    key_str = str(api_key or "").strip()
-    keys = ([{"id": "k_1", "api_key": key_str, "note": "中转站 API Key", "enabled": True, "concurrency_limit": 0, "budget_soft": 0.0}]
-            if key_str else [])
-    return {
-        "id": slug,
-        "name": site["name"],
-        "base_url": site.get("api_base_url") or (site["base_url"] + "/v1"),
-        "protocol": "openai",
-        "prefix": pfx,
-        "models": [],
-        "enabled": True,
-        "insecure_tls": bool(site.get("insecure_tls")),
-        "note": f"来自中转站签到 ({site['base_url']})",
-        "keys": keys,
-    }
+    selected = set(_selected_ids(site_ids)) if site_ids is not None else None
+    if origin is not None and not isinstance(origin, str):
+        raise ValueError("invalid origin")
+    base = normalize_origin(origin) if origin is not None else None
+    if origin is not None and not base:
+        raise ValueError("invalid origin")
+    groups = defaultdict(list)
+    skipped = already = 0
+    order = {}
+    for index, site in enumerate(doc["sites"]):
+        if not site["enabled"] or (selected is not None and site["id"] not in selected):
+            continue
+        if base and site["base_url"] != base:
+            continue
+        if not has_credentials(site) or (do_checkin and not force and not is_site_due(site)):
+            skipped += 1
+            already += int(do_checkin and is_site_checked_in_current_period(site))
+            continue
+        order[site["id"]] = index
+        groups[site["base_url"]].append(site)
+
+    futures = [_WORKERS.submit(_run_origin, accounts_dir, sites, do_checkin, trigger, force)
+               for sites in groups.values()]
+    results = []
+    for future in as_completed(futures):
+        for result in future.result():
+            results.append(result)
+            if logger:
+                label = result.get("site_name") or result["site_id"]
+                logger(f"中转站 [{label}/{result['site_id']}] {result.get('message') or result.get('status')}")
+    results.sort(key=lambda r: order[r["site_id"]])
+    skipped += sum(bool(r.get("skipped")) for r in results)
+    already += sum(r.get("status") == "already" for r in results)
+    succeeded = sum(bool(r.get("ok")) and not r.get("skipped") and r.get("status") != "already" for r in results)
+    failed = sum(not r.get("ok") and not r.get("skipped") for r in results)
+    return dict(load_public(accounts_dir), ok=True, action="checkin" if do_checkin else "status",
+                succeeded=succeeded, already=already, failed=failed, skipped=skipped, results=results)
+
+
+def _canonical_api_url(raw):
+    url = urllib.parse.urlsplit(str(raw or "").strip())
+    if url.scheme not in ("http", "https") or not url.hostname or url.username or url.query or url.fragment:
+        raise ValueError("无效的渠道 API 地址")
+    return normalize_origin(raw) + url.path.rstrip("/")
+
+
+def build_egg_pool_payload(accounts_dir, site_id=None, api_key="", prefix="", *, site_ids=None,
+                           keys=None, pools=None, pool_id="", key_policy=None):
+    """Merge by canonical endpoint and full account ID. Existing keys and model rules survive."""
+    import wb_egg_pools
+    if pools is None:
+        pools = wb_egg_pools.load(accounts_dir)["pools"]
+    if site_id and site_ids is not None:
+        raise ValueError("use either id or site_ids")
+    items = {}
+    if keys is not None:
+        if not isinstance(keys, list):
+            raise ValueError("keys must be an array")
+        for item in keys:
+            if not isinstance(item, dict) or not isinstance(item.get("site_id"), str):
+                raise ValueError("each key requires site_id")
+            sid = item["site_id"].strip()
+            if not sid or sid in items:
+                raise ValueError("invalid or duplicate site_id")
+            items[sid] = item
+    if site_id:
+        ids = [site_id]
+    else:
+        ids = _selected_ids(site_ids) if site_ids is not None else list(items)
+    if not ids or not set(items).issubset(ids):
+        raise ValueError("请指定匹配的中转站账号和渠道 Key")
+    if api_key:
+        if len(ids) != 1 or items:
+            raise ValueError("多账号请按 site_id 分别提供 keys")
+        items[ids[0]] = {"api_key": api_key}
+    by_id = {s["id"]: s for s in load(accounts_dir)["sites"]}
+    if any(sid not in by_id for sid in ids):
+        raise KeyError("未找到中转站账号")
+    first = by_id[ids[0]]
+    base = _canonical_api_url(first["api_base_url"])
+    for sid in ids:
+        site = by_id[sid]
+        if (_canonical_api_url(site["api_base_url"]) != base or site["base_url"] != first["base_url"]
+                or site["insecure_tls"] != first["insecure_tls"]):
+            raise ValueError("请选择同站、同 API 地址和同 TLS 配置的账号")
+    matches = []
+    for pool in pools:
+        try:
+            endpoint = _canonical_api_url(pool["base_url"])
+        except ValueError:
+            continue
+        if endpoint == base and (not pool_id or pool["id"] == pool_id):
+            matches.append(pool)
+    if len(matches) > 1:
+        raise ValueError("同地址存在多个渠道，请指定 pool_id")
+    if matches:
+        result = dict(matches[0])
+        if result.get("protocol", "openai") != "openai" or bool(result.get("insecure_tls")) != first["insecure_tls"]:
+            raise ValueError("已有渠道的协议或 TLS 配置不匹配")
+    else:
+        suffix = hashlib.sha256(base.encode()).hexdigest()[:20]
+        pid = pool_id or "relay_" + suffix
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", pid) or any(p["id"] == pid for p in pools):
+            raise ValueError("渠道 ID 无效或已用于其他地址")
+        pfx = str(prefix or "").strip().rstrip("/") or (slug_from_origin(base) + "-" + suffix[:6])
+        if any(p.get("prefix") == pfx + "/" for p in pools):
+            raise ValueError("渠道前缀已被使用")
+        result = {"id": pid, "name": first["name"], "base_url": base, "protocol": "openai",
+                  "prefix": pfx + "/", "models": [], "enabled": True, "insecure_tls": first["insecure_tls"],
+                  "note": f"来自中转站签到 ({first['base_url']})", "keys": [],
+                  "key_policy": {"strategy": "least_busy", "failover_enabled": False, "max_attempts": 2}}
+    if key_policy is not None:
+        if not isinstance(key_policy, dict) or key_policy.get("strategy", "primary") not in wb_egg_pools.STRATEGIES:
+            raise ValueError("invalid key_policy")
+        result["key_policy"] = {**result.get("key_policy", {}), **key_policy}
+    merged = {k["id"]: dict(k) for k in result["keys"]}
+    for sid in ids:
+        item = items.get(sid, {})
+        kid = "relay_" + hashlib.sha256(sid.encode()).hexdigest()[:24]
+        if "api_key" in item and not isinstance(item["api_key"], str):
+            raise ValueError("invalid api_key")
+        secret = str(item.get("api_key") or "").strip()
+        if not secret and kid not in merged:
+            if site_id and keys is None:
+                continue  # Legacy single-account request may create a keyless channel.
+            raise ValueError("新增账号需要独立的渠道 API Key")
+        entry = merged.setdefault(kid, {"id": kid, "note": by_id[sid]["account_name"] or sid,
+                                        "enabled": True, "concurrency_limit": 0, "budget_soft": 0.0})
+        if secret:
+            entry["api_key"] = secret
+        if "concurrency_limit" in item:
+            limit = item["concurrency_limit"]
+            if type(limit) is not int or limit < 0:
+                raise ValueError("invalid concurrency_limit")
+            entry["concurrency_limit"] = limit
+    result["keys"] = list(merged.values())
+    return result

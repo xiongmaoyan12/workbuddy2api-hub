@@ -1,22 +1,31 @@
-<p align="center">
-  <img src="docs/assets/logo.svg" alt="WorkBuddy2API-Hub Logo" width="84" height="84">
-</p>
+# WorkBuddy2API-Hub — 国际版、国内版多账号网关中枢
 
-<h1 align="center">WorkBuddy2API-Hub</h1>
+> [!IMPORTANT]
+> **官方群聊**：[https://t.me/wb2apihub](https://t.me/wb2apihub)
+>
+> **凭证安全**：本项目是本地部署网关，运行时需要在本地读取用户自行导入的账号凭证，才能调用官方接口；凭证保存在用户自己的 `accounts/` 目录。项目不会把凭证上传到本项目的第三方服务器，也没有隐藏的凭证收集或上传逻辑。请立即关闭公网暴露，联系官方吊销全部 OAuth / 设备授权，确认旧 token 返回 `401` 后再重新授权。
+
+> [!WARNING]
+> **WorkBuddy 上游正在收紧对非官方客户端的识别与拦截。**
+>
+> - **封禁**：2026-10-23 下午起，非官方客户端的识别与拦截明显收紧。
+> - **维护者**：近期工作压力增大，无法保证及时更新与响应。
+> - **可用性**：上游可能随时进一步收紧，导致本项目不可用。
+> - **账号风险**：使用非官方客户端造成的风控、限流或封禁，由使用者自行承担。
+>
+> **Upstream enforcement** tightened detection and blocking of unofficial clients from the afternoon of 2026-10-23. The maintainer is under increased workload and cannot guarantee timely updates or replies. The upstream may tighten further at any time; rate limits, account restrictions or bans caused by using an unofficial client are the user's responsibility.
+
+本项目仅用于协议学习、研究与个人自用。请优先使用官方客户端，不要使用主账号，不要共享账号，也不要用于商业转售。
+
+This project is for protocol research and personal use only. Prefer the official client, do not use your primary account, and do not resell or share access.
 
 <p align="center">
-  <b>国际版 / 国内版多账号 API 网关中枢 · 旗舰级可视化控制台</b><br>
-  <sub>本项目仅用于协议学习、研究与个人自用。请优先使用官方客户端，不要使用主账号，不要共享账号或用于商业转售。</sub>
-</p>
-
-<p align="center">
-  <a href="https://github.com/xiongmaoyan12/workbuddy2api-hub/stargazers"><img src="https://img.shields.io/github/stars/xiongmaoyan12/workbuddy2api-hub?style=flat-square&color=F59E0B" alt="GitHub Stars"></a>
-  <a href="https://github.com/xiongmaoyan12/workbuddy2api-hub/actions/workflows/tests.yml"><img src="https://github.com/xiongmaoyan12/workbuddy2api-hub/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/niyouqianma/workbuddy2api-hub/releases"><img src="https://img.shields.io/github/v/release/niyouqianma/workbuddy2api-hub?style=flat-square&color=2496ED" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Python-3.9+-blue.svg?style=flat-square" alt="Python">
-  <img src="https://img.shields.io/badge/API-OpenAI_%26_Anthropic-412991?style=flat-square" alt="OpenAI & Anthropic API">
+  <img src="https://img.shields.io/badge/API-OpenAI_Compatible-412991?style=flat-square" alt="OpenAI API">
   <img src="https://img.shields.io/badge/Dual_Realm-Intl_&_CN-0DBD8B?style=flat-square" alt="Dual Realm">
-  <img src="https://img.shields.io/badge/Console-Flagship_Hub_UI-6366F1?style=flat-square" alt="Flagship Hub UI">
   <img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="License">
+  <img src="https://img.shields.io/badge/Maintenance-Resumed-0DBD8B?style=flat-square" alt="Maintenance resumed">
 </p>
 
 ## 核心特性
@@ -38,25 +47,19 @@
 
 ---
 
-## ✨ 全新旗舰控制台（`hub.html`）亮点
+## 💖 赞助商
 
-本分支默认在 `/` 与 `/hub` 提供全新重构的 **WorkBuddy Hub 旗舰控制台**（经典原版看板仍完整保留于 `/legacy`、`/dashboard` 与 `/ui`）：
+> 想出现在这里？联系 [ardeyouxipianyi@gmail.com](mailto:ardeyouxipianyi@gmail.com)
 
-- **今日消耗积分与额度续航**：顶部接入横幅实时展示**今日消耗积分 / 调用次**与**按今日速率预计续航天数**，并内置可持久化的**每日积分预算护栏**（80% 琥珀预警 / 100% 红色超额提示）；国际版 / 国内版出口卡片与账号池均提供**今日消耗**独立统计与排序。
-- **全景遥测与双层趋势图**：支持 `今日 / 本周 / 本月 / 累计全部` 四档零点对齐窗口；升级**三次贝塞尔平滑渐变面积 + 圆角柱状 + 峰值高亮**双层趋势图（支持 `积分 / 调用次 / Token` 三指标切换），下方配齐 **Token 四段构成与缓存省流剖析卡** 与 **24h / 日度活跃热力矩阵**。
-- **智能健康预警与账号深度透视抽屉**：自动巡检低余额、冷却账号、成功率异常与离线渠道并弹出可直达修复的预警条；点击账号即可侧滑查看**今日分模型消耗明细**与**积分包到期时间线**。
-- **请求实时流与全链路 Trace 抽屉**：请求记录页支持 **5 秒实时流**、按账号/模型/结果筛选、彩色 **TTFT 延迟微标**与一键导出 CSV；点击任意请求行展开 **Latency Waterfall 耗时瀑布流**与 Token 构成。
-- **外部渠道聚合与双模型 PK 对比台**：支持**智能粘贴自动识别**、本机端口一键发现、**模型路由模拟器**与**流式双模型 PK 对比（Arena）**，并内置浅色瓷白 / 曜石黑深色模式、5 套主题强调色、环境光微交互、紧凑高密度模式与 `Ctrl+K` 全能命令面板。
+<table>
+<tr>
+<td width="180" align="center" valign="middle">
+  <a href="https://agentrouter.org/register?aff=unrV"><img src="https://raw.githubusercontent.com/88lin/picx-images-hosting/master/90C5FAD072EA247822CB88BB32512A41.webp" alt="Agent Router" width="150"></a>
+</td>
+<td valign="middle"><b><a href="https://agentrouter.org/register?aff=unrV">Agent Router</a></b>&nbsp;是免费公益大模型 API 平台，支持 Claude-opus-5.5、GPT-6 Astra、GPT-6.1 Sol、deepseek-v4-flash 等主流模型，国内直连。注册送 ＄175（每日签到得 ＄25，被邀得 ＄50），支持 GitHub / LinuxDo 登录。</td>
+</tr>
+</table>
 
-### 📸 旗舰控制台实景预览（合成数据演示）
-
-| 总览：今日消耗 · 续航预测 · 出口额度分布 | 遥测：双层曲线趋势 · Token 剖析 · 24h 热力矩阵 |
-| :---: | :---: |
-| ![总览预览](docs/assets/preview-overview-dark.png) | ![遥测预览](docs/assets/preview-telemetry-dark.png) |
-
-| 账号深度透视抽屉（分模型消耗与到期明细） | 请求记录 Pro（5s 实时流 · TTFT 彩色微标） |
-| :---: | :---: |
-| ![账号透视抽屉](docs/assets/preview-account-drawer.png) | ![请求记录 Pro](docs/assets/preview-requests-pro.png) |
 
 ---
 
@@ -68,22 +71,23 @@
 - **macOS / Linux**：双击 `start-wb-proxy.command` 或在终端执行 `./start-wb-proxy.sh [端口]`（默认 8788，需要 Python 3.9+）。
 - **局域网共享模式**：运行 `start-wb-proxy-lan.bat`（Windows）或 `./start-wb-proxy-lan.sh`（macOS/Linux），首次启动将自动生成高强度 API Key 并在控制台打印。
 - 启动后访问：
-  - **旗舰 Web 控制台**：`http://127.0.0.1:8788/`（同时兼容 `/hub`；原版旧面板保留在 `/legacy`；默认访问密码 `admin`，首次登录请在设置中修改）
+  - **Web 看板**：`http://127.0.0.1:8788/`（默认访问密码 `admin`，首次登录请在设置中修改）
   - **API 地址**：`http://127.0.0.1:8788/v1`
 
 ### 2. Docker 部署
 
-本仓库源码位于 [xiongmaoyan12/workbuddy2api-hub](https://github.com/xiongmaoyan12/workbuddy2api-hub)；
-如需直接拉取上游预构建容器镜像，可使用 `ghcr.io/niyouqianma/workbuddy2api-hub:latest`（`linux/amd64`、`linux/arm64`），或在本地执行 `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` 构建包含最新控制台的镜像。
+源码与更新发现默认使用 [niyouqianma/workbuddy2api-hub](https://github.com/niyouqianma/workbuddy2api-hub)；
+容器产物另发布在 `ghcr.io/niyouqianma/workbuddy2api-hub:latest`（`linux/amd64`、`linux/arm64`），无需本地构建。
+源码仓库、GitHub Release 更新包与 GHCR 镜像是不同的发布目标，不应仅凭仓库存在就推定某个镜像标签可拉取。
 
 **方式一：一键脚本（推荐）**
 
 ```bash
 # 官方源（直连 GitHub 环境）：
-curl -fsSL https://raw.githubusercontent.com/xiongmaoyan12/workbuddy2api-hub/main/quick-deploy.sh | bash
+curl -fsSL https://raw.githubusercontent.com/niyouqianma/workbuddy2api-hub/main/quick-deploy.sh | bash
 
 # 国内网络 / NAS 加速：
-curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/xiongmaoyan12/workbuddy2api-hub/main/quick-deploy.sh | sudo bash
+curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/niyouqianma/workbuddy2api-hub/main/quick-deploy.sh | sudo bash
 ```
 
 > 公网部署或配合反向代理：在管道前指定 `WB_DEPLOY_MODE=public bash`，并搭配 Nginx / Caddy / Cloudflare Tunnel 配置 TLS。
@@ -215,6 +219,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 | `WB_DEPLOY_MODE` | `lan` | 部署模式：`lan`（0.0.0.0）、`local`（127.0.0.1）、`public` |
 | `WB_MAX_PAYLOAD_BYTES` | `16777216` | 单请求体上限（字节，默认 16MB，支持 1–256 MB） |
 | `WB_CHAT_SLOT_WAIT` | `30` | 并发槽位的等待秒数：全局对话槽位与 Key 级 `concurrency_limit` 共用这个预算，等到才有名额，超时仍按 429 拒绝 |
+| `WB_BODY_MEMORY_BUDGET_MB` | `0` | 请求体读取与解析阶段的内存总预算（MB，`0` = 关闭）。正在读取的请求体按声明长度合计（chunked 按单请求上限计），超出时按到达顺序排队，最多等 `WB_CHAT_SLOT_WAIT` 秒，等不到回 503 并断开；解析完立即归还，不占对话槽位。这一阶段的瞬时峰值约为预算的 3 倍，解析后的对象随请求存活、不计入预算；小内存设备可设 `64` 左右 |
 | `WB_ENABLE_ANTHROPIC_MESSAGES` | `0` | 是否开启实验性 Anthropic Messages 协议转换 |
 | `WB_BACKGROUND_MODEL_TARGET` | 留空 | 后台模型别名改写目标（如 DSH 客户端自动映射） |
 | `WB_CA_BUNDLE` | 留空 | 自签根证书路径（供抓包调试或中间代理使用） |
@@ -264,29 +269,11 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 ## 七、版本更新记录 (Changelog)
 
 本版更新与完整历史版本请查阅 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**。
+### Unreleased
 
-<details>
-<summary><b>点击展开 v2.2.0 详细更新记录</b></summary>
-
-### v2.2.0
-
-- **Error Doctor 智能诊断 + 事故条**：请求列表的失败行给出可读诊断——客户端主动取消、11128 渠道 / 提示词指纹拦截、11140 账号受限、网关鉴权或模型白名单未通过等，附证据与可执行动作；列表上方事故条汇总当前异常。 / **Error Doctor + incident strip**: failed request rows get a readable diagnosis (client-cancelled, 11128 channel/prompt fingerprint, 11140 account restricted, gateway auth / model whitelist rejection, ...) with evidence and actionable buttons; an incident strip above the list summarises active trouble.
-- **实时网关决策拓扑**：概览页新增可折叠 SVG 拓扑（API Key → 模型 / 别名 → 渠道 → 账号 / 出口），节点可点穿透筛选，渠道节点显示 TTFT p50。 / **Live gateway decision topology**: a collapsible SVG map on the overview (API key -> model/alias -> channel -> account/exit) whose nodes filter the list on click and whose channel nodes show TTFT p50.
-- **模拟省分沙盒**：选择来源模型、目标模型与替换比例，估算积分节省与续航变化，可一键生成模型别名草案（不自动保存）。 / **Cost sandbox**: pick a source and target model plus a replacement ratio to estimate saved credits and runway, and optionally draft model aliases (nothing is saved automatically).
-- **Key 责任账本**：每个 API Key 一个抽屉，展示授权范围、今日 / 累计消耗归因与独立软预算。 / **Key responsibility ledger**: a drawer per API key with its granted realm, today's and lifetime spend attribution and an independent soft budget.
-- **盲测竞技场**：两个模型并排对比，可开盲测（投票后揭晓真实模型与延迟）与自动 JSON 输出，战绩可导出。 / **Blind-review arena**: two models side by side, optional blind mode (the real model and latency are revealed after voting), automatic JSON output and exportable results.
-- **路由契约实验室**：输入客户端模型名即可本地预演 Key 权限、别名解析、能力约束、目标出口与健康度（无副作用）；可存为常驻契约并一键全量巡检。 / **Route contract lab**: type a client model name to rehearse, locally and without side effects, which key permission, alias, capability constraint, target exit and health would apply; save the combination as a standing contract and re-check all of them in one click.
-- **Provider Studio v2**：多 Key 轮换（一个池多把 key，按 key 记录成功 / 失败与冷却）、4 协议自动探测（openai / openai_responses / anthropic / gemini）、按模型逐个探测、每池独立 TLS 校验开关、880px 宽的 Provider Studio 布局。 / **Provider Studio v2**: multi-key rotation (several keys per pool with per-key success/failure and cooldown tracking), 4-protocol detection (openai / openai_responses / anthropic / gemini), per-model probing, a per-pool TLS-verification switch and an 880px Provider Studio layout.
-- **控制面 WAL 修订审计与回滚**：配置变更走风险预览 → 确认 → 原子写入，journal + revisions 落盘；回滚必须带 preview_id 与 base_revision，启动时自动恢复未完成的写入。 / **Control-plane WAL revision audit and rollback**: config changes go preview (risk summary) -> confirm -> atomic write, with a journal and revisions on disk; rollback requires a preview_id and base_revision, and an interrupted write is recovered at startup.
-- **请求旅程**：按 request_id 记录经过的 phase / provider / key / 状态 / 延迟 / TTFT，可在面板查看最近旅程。 / **Request journeys**: per request_id, the phases, provider, key, status, latency and TTFT are recorded and the latest journeys are viewable in the panel.
-- **异步探测任务 + 单飞刷新**：批量探测改为后台任务（可取消、过期清理、重启后标记中断）；数据新鲜度弹层支持「全部刷新」，同一份数据的并发刷新只发一次。 / **Async probe tasks + single-flight refresh**: bulk probes run as background tasks (cancellable, stale cleanup, interrupted ones marked after restart); the freshness popover refreshes everything and concurrent refreshes of the same data collapse into one request.
-- **CI 精简**：tests.yml 改为跑核心网关 + 旗舰控制台的 8 个套件与 hub.html 内联 JS 语法检查，超时 10 分钟，保留 v* tag == 源码版本断言。 / **CI streamlined**: tests.yml now runs the 8 core gateway / flagship console suites and the hub.html inline JS syntax check with a 10-minute timeout, keeping the v* tag == source version assertion.
-- **新增测试**：`tests/_test_control_plane.py`（请求 ID 与脱敏、旅程环形缓冲与并发、修订事务 409 / 428 / WAL 与白名单回滚、探测任务取消 / 过期 / 重启中断）与 `tests/_preview_console.py`。 / New `tests/_test_control_plane.py` (request IDs and redaction, journey ring buffer and concurrency, revision transactions 409/428/WAL and whitelist rollback, probe task cancel/stale/restart) and `tests/_preview_console.py`.
-
-</details>
-
-<details>
-<summary><b>点击展开 v2.1.2 详细更新记录</b></summary>
+- **默认出口清单与独占闸门合并**：没有绑定出口、也没带 `X-Realm` / `?realm=` 的请求，默认出口原本由 `detect_model_realm` 里另一份手写的国内清单决定。那份清单与 `CN_EXCLUSIVE` 有 6 处不一致，还留着 #618 已从闸门去掉的 `minimax-` 通配，国际目录里的 `minimax-m3.1-flash` 因此默认走国内出口。现在默认出口由闸门推导（`CN_DEFAULT_ROUTE`）：`minimax-m3.1-flash` 与清单外的 `minimax-*` 改为跟随 `WB_PROXY_DEFAULT_REALM`，其余模型的默认出口与独占判定都不变。
+- **可选的请求体内存预算**（`WB_BODY_MEMORY_BUDGET_MB`，默认 `0` = 关闭）：`WB_MAX_PAYLOAD_BYTES` 只限单个请求，而读请求体发生在对话槽位之前，几个并发的大请求体合起来仍能耗尽小内存设备。开启后，正在读取与解析的请求体按声明长度（chunked 按单请求上限）合计不超过预算，超出的按到达顺序排队，最多等 `WB_CHAT_SLOT_WAIT` 秒，等不到回 503（Messages 路由为 `overloaded_error`）并断开，请求体一个字节都不读；解析完立即归还。鉴权失败的 401 与按 Content-Length 判定的 413 仍在排队之前返回。取舍：慢客户端会一直占着自己那份预算，其他请求等满后收到 503，而不是把内存耗尽。
+- **Chat Completions 流式分片少做一次 JSON 往返**：每个上游分片解析后，原本要先 `json.dumps` 再交给 `clean_chunk` 重新解析，被清洗过的分片还要再序列化一次。现在直接在已解析的对象上清洗（`clean_chunk_obj`），每帧少一次 `json.loads`，被清洗过的帧再少一次 `json.dumps`，输出逐字节不变。
 
 ### v2.1.2
 
@@ -302,8 +289,6 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 - **账号页移动端卡片分层**：第一行「勾选 + 昵称 + 版本 / 账户类型徽章」，第二行「号池 + 任务开关 + 备注 + 分组」chip 流；状态徽章与到期信息各归其行，长昵称按字符折行不超屏。启用 / 停用 / 删除三个按钮在手机上排成一行（各占 1/3），删除紧跟停用。批量操作组改成两列网格（6 个按钮 3 行 2 列），按钮文字不再被压成竖排。号池组（下拉 + 计数 + 两个「移入」）排成一行。 / **Mobile account card layering**: the first row is "checkbox + nickname + version / account-type badges" and the second row is a chip flow of "pool + task switch + note + group"; the state badge and expiry each get their own line, and long nicknames wrap by character instead of overflowing. Enable / Disable / Delete sit on one row on phones (one third each) with Delete right after Disable. The bulk-action group becomes a two-column grid (six buttons over three rows), so button labels are no longer squeezed into vertical text. The pool group (dropdown + counter + two "move" buttons) sits on a single row.
 - **启用 / 停用 / 删除 / 导出统一作用域**：四个「xx 已选」独立按钮移除，能力并进「启用 / 停用 / 删除 / 导出」——有勾选时以勾选为准，没有勾选时以当前筛选结果为准；勾选时按钮上标出数量（如「启用 (2)」），确认框写明本次范围。表头全选框改为作用于当前筛选结果（跨页），三态也按筛选结果回填。 / **One scope for enable / disable / delete / export**: the four "xx selected" buttons are gone and their behaviour folded into Enable / Disable / Delete / Export - checked accounts when anything is selected, otherwise the current filter result; the buttons show the count when a selection exists (e.g. "Enable (2)") and the confirmation dialog names the scope. The header select-all now applies to the whole filter result (across pages) and its tri-state is filled from that same set.
 - **表头文案缩短**：「今日活动」→「活动」、「总 token」→「Token」（全称保留在 `title` 里），省出的宽度给账号列。 / **Shorter header labels**: "Today's activity" -> "Activity" and "Total tokens" -> "Token" (the full wording stays in `title`), freeing width for the account column.
-
-</details>
 
 ---
 
@@ -324,7 +309,6 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 - **[ardeyouxipianyi/workbuddy2api](https://github.com/ardeyouxipianyi/workbuddy2api)**：国内版早期分发包逆向分析与出站 User-Agent 规范；
 
 ### 工程化与生态基础
-- **[niyouqianma/workbuddy2api-hub](https://github.com/niyouqianma/workbuddy2api-hub)**：本项目上游开源基线与核心网关架构来源；
 - **[aodianjun/workbuddy2api-hub](https://github.com/aodianjun/workbuddy2api-hub)**：OpenWrt 路由器打包配方（`.ipk` / `.apk`）与系统服务支持；
 - **[YTjungle666/workbuddy2api-hub](https://github.com/YTjungle666/workbuddy2api-hub)**：社区维护的 Rust 后端与启动器重写分支，提供无 Python 运行时依赖的单文件静态二进制；
 - **[astral-sh/python-build-standalone](https://github.com/astral-sh/python-build-standalone)**：Windows 便携版免安装精简独立 Python 运行时构建基石；
@@ -337,3 +321,11 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 ## 九、免责声明 (Disclaimer)
 
 本项目仅用于协议学习与个人开发测试，不提供任何商业服务或可用性担保。因使用非官方客户端产生的账号风控、限制或封禁由使用者自行承担，请优先使用官方客户端。
+
+## ⭐ Star 趋势
+
+<p align="center">
+  <a href="https://www.star-history.com/#niyouqianma/workbuddy2api-hub&Date">
+    <img src="https://api.star-history.com/svg?repos=niyouqianma/workbuddy2api-hub&type=Date" alt="Star History Chart" width="760">
+  </a>
+</p>

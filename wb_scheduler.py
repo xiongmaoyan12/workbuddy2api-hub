@@ -140,14 +140,7 @@ class Scheduler:
         self._run_lock = threading.Lock()
         # The daily-activity batch can log from several workers at once.
         self._log_lock = threading.Lock()
-        relay_summary = None
-        try:
-            import wb_relay_checkin
-            accounts_dir = getattr(self.pool, "dir", "") or ""
-            if accounts_dir:
-                relay_summary = wb_relay_checkin.load_public(accounts_dir).get("summary")
-        except Exception:
-            relay_summary = None
+        self._last_relay_batch = None
         self._reload_schedule()
         self._calc_next_fire()
         # Surface task-level failures (dead endpoints, upstream shape changes)
@@ -640,10 +633,16 @@ class Scheduler:
             import wb_relay_checkin
             if not force and not wb_relay_checkin.has_due_sites(directory):
                 return 0
+            started = time.monotonic()
             res = wb_relay_checkin.run_all(
                 directory, do_checkin=True, trigger="scheduler",
                 force=force, logger=lambda m: self.log(m, tag="tasks"),
             )
+            counts = {key: int(res.get(key) or 0) for key in ("succeeded", "already", "failed", "skipped")}
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            self._last_relay_batch = dict(counts, elapsed_ms=elapsed_ms, finished_at=time.time())
+            self.log(f"中转站签到批次完成，成功 {counts['succeeded']}，已签 {counts['already']}，"
+                     f"失败 {counts['failed']}，跳过 {counts['skipped']}，耗时 {elapsed_ms} ms", tag="tasks")
             return int(res.get("succeeded") or 0)
         except Exception as exc:
             self.log(f"外部中转站自动签到异常: {exc}", tag="tasks")
@@ -983,7 +982,8 @@ class Scheduler:
             import wb_relay_checkin
             accounts_dir = getattr(self.pool, "dir", "") or ""
             if accounts_dir:
-                relay_summary = wb_relay_checkin.load_public(accounts_dir).get("summary")
+                relay_summary = wb_relay_checkin.summarize_doc(wb_relay_checkin.load(accounts_dir))
+                relay_summary["last_batch"] = self._last_relay_batch
         except Exception:
             relay_summary = None
         self._reload_schedule()

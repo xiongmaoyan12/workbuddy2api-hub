@@ -404,25 +404,15 @@ def acquire_key(pool, exclude_ids=None):
                 continue
             cands.append((k, rt))
         if not cands:
-            # 兜底：若都在冷却但未被本次尝试排除，挑冷却剩余最短且启用的 Key
-            fallback = [
-                (k, _KEY_RT.setdefault((pid, k.get("id")), {"in_flight": 0, "cooldown_until": 0.0, "last_ok": None, "last_error": "", "last_at": 0.0}))
-                for k in keys if k.get("enabled") is not False and k.get("id") not in excl
-            ]
-            if not fallback:
-                return (None, None)
-            fallback.sort(key=lambda item: float(item[1].get("cooldown_until") or 0))
-            picked_k, picked_rt = fallback[0]
+            return (None, None)
+        if strat == "round_robin":
+            cur = _RR_CURSOR.get(pid, 0) % len(cands)
+            _RR_CURSOR[pid] = cur + 1
+            picked_k, picked_rt = cands[cur]
+        elif strat == "least_busy":
+            picked_k, picked_rt = min(cands, key=lambda item: (item[1]["in_flight"], item[1]["last_at"]))
         else:
-            if strat == "round_robin":
-                cur = _RR_CURSOR.get(pid, 0) % len(cands)
-                _RR_CURSOR[pid] = cur + 1
-                picked_k, picked_rt = cands[cur]
-            elif strat == "least_busy":
-                cands.sort(key=lambda item: (int(item[1].get("in_flight") or 0), float(item[1].get("last_at") or 0)))
-                picked_k, picked_rt = cands[0]
-            else:
-                picked_k, picked_rt = cands[0]
+            picked_k, picked_rt = cands[0]
         picked_rt["in_flight"] = int(picked_rt.get("in_flight") or 0) + 1
         picked_rt["last_at"] = now
         return (picked_k.get("id"), str(picked_k.get("api_key") or ""))
@@ -447,7 +437,9 @@ def report_key_result(pool_id, key_id, ok, status=0, error="", retry_after=0):
         rt["last_at"] = now
         if ok:
             rt["last_error"] = ""
-            rt["cooldown_until"] = 0.0
+            # A concurrent success may finish after a 429. Respect its cooldown.
+            if rt["cooldown_until"] <= now:
+                rt["cooldown_until"] = 0.0
         else:
             rt["last_error"] = _sanitize_error(error or (f"HTTP {status}" if status else "request failed"))
             if status == 429:

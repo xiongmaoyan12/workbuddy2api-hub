@@ -3,7 +3,7 @@
 No network: feeds synthetic chat-completion objects/chunks into the translation
 functions and asserts the Responses-API shapes that Codex depends on.
 """
-import json, os, sys
+import copy, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from _isolated_dirs import isolated_data_dirs  # noqa: E402  (its own data root)
@@ -362,6 +362,62 @@ check("[15] namespace map recorded",
 merged = list(resp_ns_additional.get("tools") or []) + P.additional_tools_from_input(resp_ns_additional)
 check("[15] merged list yields the custom name",
       P.custom_tool_names(merged) == {"exec"}, P.custom_tool_names(merged))
+
+print()
+print("[16] stream frames are cleaned in place, with the same output as before")
+NOISE_ONLY = '{"choices":[{"delta":{"refusal":"","extra_fields":{}},"finish_reason":""}]}'
+check("[16] a noise-only frame is dropped",
+      P.clean_chunk(NOISE_ONLY) == "", P.clean_chunk(NOISE_ONLY))
+UNTOUCHED = '{"choices":[{"delta":{"content":"hi"},"finish_reason":null}]}'
+check("[16] an untouched frame is returned as sent",
+      P.clean_chunk(UNTOUCHED) == UNTOUCHED, P.clean_chunk(UNTOUCHED))
+PADDED = '{"choices":[{"delta":{"content":"hi","refusal":"","extra_fields":{}},"finish_reason":""}]}'
+check("[16] padding is stripped from a frame that has content",
+      P.clean_chunk(PADDED) == '{"choices": [{"delta": {"content": "hi"}, "finish_reason": null}]}',
+      P.clean_chunk(PADDED))
+check("[16] text that is not JSON passes through",
+      P.clean_chunk("not json") == "not json")
+
+
+def _stream_path(frame):
+    """What _chat_stream_response sends for a frame it has already parsed."""
+    obj = copy.deepcopy(frame)
+    if P.clean_chunk_obj(obj) is None:
+        return ""
+    return json.dumps(obj, ensure_ascii=False)
+
+
+STREAM_SAMPLES = [
+    {"id": "c1", "choices": [{"index": 0, "delta": {"content": "你好"}, "finish_reason": None}]},
+    {"id": "c2", "choices": [{"index": 0, "delta": {"content": "", "reasoning_content": ""},
+                              "finish_reason": ""}]},
+    {"choices": [{"delta": {"function_call": {"name": "", "arguments": ""}, "content": "x"}}]},
+    {"choices": [{"delta": {"function_call": {"name": "f", "arguments": "{}"}}}]},
+    {"choices": [{"delta": {"tool_calls": []}, "finish_reason": "stop"}]},
+    {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+                                            "function": {"name": "f", "arguments": ""}}]}}]},
+    {"choices": [{"delta": {"reasoning_content": "思考"}, "finish_reason": None}]},
+    {"choices": [{"delta": {}}, {"delta": {"content": "second"}}]},
+    {"choices": [{"delta": {"content": "a"}}, {"delta": {}}]},
+    {"choices": [{"delta": "not-a-dict", "finish_reason": "length"}]},
+    {"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12,
+                              "prompt_tokens_details": {"cached_tokens": 4}, "cached_tokens": 0}},
+    {"usage": {}, "choices": [{"delta": {"content": "u"}}]},
+    {"object": "chat.completion.chunk", "model": "m", "created": 1,
+     "choices": [{"delta": {"role": "assistant", "content": None, "refusal": None},
+                  "logprobs": None, "finish_reason": None}]},
+]
+for i, frame in enumerate(STREAM_SAMPLES):
+    sent_before = P.clean_chunk(json.dumps(frame, ensure_ascii=False))
+    sent_now = _stream_path(frame)
+    check("[16] sample %d: in-place cleaning sends the same text" % i,
+          sent_now == sent_before, (sent_now, sent_before))
+with open(P.__file__, encoding="utf-8") as _fh:
+    _src = _fh.read()
+check("[16] the stream loop no longer dumps a frame only to parse it back",
+      re.search(r"clean_chunk\(\s*json\.dumps\(maybe", _src) is None)
+check("[16] the stream loop cleans the parsed frame",
+      "clean_chunk_obj(maybe)" in _src)
 
 print()
 print("SUMMARY: PASS=%d FAIL=%d" % (PASS, FAIL))
