@@ -19437,7 +19437,7 @@ CUSTOM_TOOL_HINT = (
 #   反代「拒绝」namespace 工具 -> app 自动 fallback 成 flat function 清单
 #                                -> 全部工具恢复正常
 # （此行为在 Command Code proxy.mjs 的 CC_REJECT_NAMESPACE_TOOLS 实验里有记载，
-#   Agent Router 也是靠直接拒绝这类请求才正常的。）
+#   同类网关也有直接拒绝这类请求后恢复工具调用的实现。）
 #
 # 所以在这里主动回一个格式明确的 400，逼 app 走 fallback。
 # 想还原成「照单全收」就把 REJECT_NAMESPACE_TOOLS 改成 False。

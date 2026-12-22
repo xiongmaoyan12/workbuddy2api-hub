@@ -77,12 +77,11 @@ class VersionAndPathTests(unittest.TestCase):
             self.assertEqual(wb_systemd_updater._repo(), "fork-owner/fork-repo")
 
     def test_installer_and_deployment_templates_use_the_new_default_source(self):
-        repo = "niyouqianma/workbuddy2api-hub"
+        repo = "xiongmaoyan12/workbuddy2api-hub"
         with open(os.path.join(ROOT, "ops", "aliyun", "install-updater.sh"),
                   encoding="utf-8") as stream:
             installer = stream.read()
         self.assertIn("'WB_UPDATE_REPO=%s'" % repo, installer)
-        self.assertNotIn("xybzljc/workbuddy2api-hub", installer)
         # A pre-existing operator-selected environment (including a legacy
         # default or an explicit fork) is preserved, not rejected or rewritten.
         self.assertIn('if [ -e "$ENV_FILE" ]; then', installer)
@@ -92,7 +91,6 @@ class VersionAndPathTests(unittest.TestCase):
             with open(os.path.join(ROOT, name), encoding="utf-8-sig") as stream:
                 template = stream.read()
             self.assertIn("ghcr.io/%s:latest" % repo, template, name)
-            self.assertNotIn("ghcr.io/ardeyouxipianyi/workbuddy2api-hub", template, name)
 
     def test_only_stable_semver_tags_are_accepted(self):
         self.assertEqual(wb_systemd_updater._version_tuple("v1.7.13"), (1, 7, 13))

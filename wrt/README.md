@@ -1,9 +1,6 @@
 # wrt/ — OpenWrt 打包配方
 
-这里放 WorkBuddy2API-Hub 的 OpenWrt 安装包配方。配方本身来自
-[#190](https://github.com/ardeyouxipianyi/workbuddy2api-hub/issues/190) 引用的
-`aodianjun/workbuddy2api-hub/wrt/`，逐项审计后并入本仓库，**只保留打包与运行
-需要的东西**（审计结论见文末）。
+这里放 WorkBuddy2API-Hub 的 OpenWrt 安装包配方，只包含打包与运行需要的内容。
 
 ## 内容
 
@@ -72,19 +69,8 @@ sh wrt/openwrt/build-apk.sh <SDK 目录> "$PWD"     # 产物在 wrt/apk/
 `WB_STATS_TTL` 默认调到 900 秒，配合预热器让面板点开即出数；这两个默认值是
 配套的，改一个要一起看。
 
-## 审计结论（相对 #190 的参考配方）
+## 升级约定
 
-保留：`.ipk`/`.apk` 两个打包脚本、包 Makefile、init.d、uci 配置、缓存预热脚本，
-以及 `.ipk` 的可复现构建约定（GNU tar + `SOURCE_DATE_EPOCH`，同一份源码逐字节相同）。
-
-去掉：
-
-- **`files/usr/bin/workbuddy2api-update` 及其 cron / `auto_update` 选项**：那是
-  fork 自带的 GitHub 自更新器，属于 #190 里的 fork 专属自动化，本 issue 明确
-  不引入；OpenWrt 安装本来就走包管理器升级（#29 也把包管理器安装排除在自更新
-  之外）。去掉后 `postrm` 只清 `workbuddy2api-warm`。
-- **`wrt/ci/activate-workflows.py` 与 `wrt-sync-upstream.yml`**：fork 用来把
-  工作流塞进 `.github/workflows/` 和每天 merge 上游的机制，与本仓库无关。
-- **`PIN_SHA` / `PIN_VER` 钉死上游 commit**：配方进入上游仓库后，"从 GitHub 拉
-  另一个 commit 的上游源码"没有意义，版本改为直接取自当前检出的 `wb_proxy.py`。
-- `PKG_MAINTAINER` 由 `aodianjun` 改回仓库维护者。
+OpenWrt 安装走包管理器升级，不内置 GitHub 自更新器。`.ipk` 使用
+GNU tar + `SOURCE_DATE_EPOCH` 做可复现构建：同一份源码生成逐字节相同的包。
+版本直接取自当前检出的 `wb_proxy.py`，不固化上游 commit。

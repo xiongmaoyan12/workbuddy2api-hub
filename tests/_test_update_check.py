@@ -46,7 +46,7 @@ def release(tag, **overrides):
         "tag_name": tag,
         "draft": False,
         "prerelease": False,
-        "html_url": "https://github.com/niyouqianma/workbuddy2api-hub/releases/tag/" + tag,
+        "html_url": "https://github.com/xiongmaoyan12/workbuddy2api-hub/releases/tag/" + tag,
         "published_at": "2026-10-08T00:00:00Z",
     }
     entry.update(overrides)
@@ -71,7 +71,7 @@ class FakeFetcher(object):
 
 
 def tag_url(tag):
-    return ("https://github.com/niyouqianma/workbuddy2api-hub"
+    return ("https://github.com/xiongmaoyan12/workbuddy2api-hub"
             "/releases/tag/" + tag)
 
 
@@ -157,7 +157,7 @@ class RepositoryDefaultTests(unittest.TestCase):
 
     def _assert_urls(self, repository, environment):
         module = self._loaded(environment)
-        self.assertEqual(module.DEFAULT_REPOSITORY, "niyouqianma/workbuddy2api-hub")
+        self.assertEqual(module.DEFAULT_REPOSITORY, "xiongmaoyan12/workbuddy2api-hub")
         self.assertEqual(module.REPOSITORY, repository)
         self.assertEqual(module.RELEASES_URL,
                          "https://api.github.com/repos/%s/releases" % repository)
@@ -171,7 +171,7 @@ class RepositoryDefaultTests(unittest.TestCase):
             self.assertEqual(fetcher.calls, [module.RELEASES_URL])
 
     def test_default_release_requests_target_the_new_repo_and_latest_endpoint(self):
-        self._assert_urls("niyouqianma/workbuddy2api-hub", {})
+        self._assert_urls("xiongmaoyan12/workbuddy2api-hub", {})
 
     def test_valid_override_changes_both_release_endpoints(self):
         self._assert_urls("fork-owner/fork-repo", {
@@ -180,7 +180,7 @@ class RepositoryDefaultTests(unittest.TestCase):
     def test_invalid_override_uses_the_new_default(self):
         for value in ("", " ", "https://example.invalid/repo", "../a/b"):
             with self.subTest(value=value):
-                self._assert_urls("niyouqianma/workbuddy2api-hub", {
+                self._assert_urls("xiongmaoyan12/workbuddy2api-hub", {
                     "WB_UPDATE_REPO": value})
 
 

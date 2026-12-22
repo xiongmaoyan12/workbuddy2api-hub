@@ -410,7 +410,7 @@ class RequestTests(unittest.TestCase):
                 self.assertIn("1", cmd)
                 self.assertIn("--repo", cmd)
                 self.assertEqual(cmd[cmd.index("--repo") + 1],
-                                 "niyouqianma/workbuddy2api-hub")
+                                 "xiongmaoyan12/workbuddy2api-hub")
                 self.assertEqual(U.status()["state"], "queued")
                 with self.assertRaises(U.UpdateError):
                     U.request_install("v1.0.0", "1.0.0")
@@ -564,4 +564,3 @@ class ExternalBridgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

@@ -332,7 +332,7 @@ proc = life.spawn_managed(
     env=dict(os.environ, WB_PROXY_USAGE_DIR=os.path.join(work, "usage"),
              # /updates/check goes through the fake fetcher below: this server
              # must not make any request to a real or fabricated GitHub repository.
-             WB_UPDATE_REPO="niyouqianma/workbuddy2api-hub"))
+             WB_UPDATE_REPO="xiongmaoyan12/workbuddy2api-hub"))
 
 
 def wait_ready():

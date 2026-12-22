@@ -62,7 +62,6 @@
 - **Claude Code 请求指纹清洗补全**（#733）：`x-anthropic-billing-hdr` 头键值、裸头键与 `cc_*` 尾部参数会从消息正文中移除或中性化；同时不再把普通文本里的 `11-128` 当成指纹改写，避免误伤代码、日志与工具结果。
 - **同开场白会话不再每轮抢账号**（#839）：更稳的会话粘滞键改为默认开启，把首条 assistant 回复也纳入会话键；两个开场白相同的并发会话从第 2 轮起各走各的账号，避免共享绑定槽导致缓存命中率归零。仍可在设置中显式关闭并恢复旧行为。
 - **管理面板禁止搜索引擎收录**（#842）：面板首页在 200 与 304 响应中统一发送 `X-Robots-Tag: noindex, nofollow`，HTML 内同时增加 `robots` 元标签，避免公网部署时被搜索引擎或资产测绘平台当作可发现入口。该措施不能撤回已被收录的旧快照，仍需在搜索引擎控制台提交移除。
-- **Rust 社区版入口**：README 增加 [YTjungle666/workbuddy2api-hub](https://github.com/YTjungle666/workbuddy2api-hub) 说明。该项目是社区独立维护的 Rust 重写分支，网关后端与启动器使用 Rust 实现，提供无 Python 运行时依赖的单文件静态二进制，功能以上游 `v2.0.1` 为对齐基线。
 - 全量测试：**289 个套件：218 个 Python + 71 个 JS，`289 passed, 0 failed, 0 skipped`**。
 
 ## v2.0.6
@@ -793,7 +792,7 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
 - **数据看板：剩余积分分「总剩余 / 可用」两个维度**（#286）：区域卡片的大数字保持「总剩余」（全部账号之和，含停用账号），副行新增「可用 N」——只算启用且未触发保留积分 / 日限额 / 积分限额护栏的账号（与旁边的 N/M 账号计数同一个口径）。没有积分数据时两个维度都显示 —，不会把可用误显示成 0。新增 `tests/_test_credits_dimensions.js`。
 - **修复：上游风控限制 403（code 11140）不再被当成内容审核**（#288）：账号被上游限制时（正文「账号存在异常行为，已被限制使用」/「restricted due to unusual activity」），原先落进内容审核分支——降级提示词重试一次后就把错误透传给客户端，被限制的账号既不冷却也继续被选用，同一条对话被一次次打死。现在按账号级限制处理：冷却该账号 2 小时并轮到下一个账号，上游解封后自愈；池里只剩一个账号时仍把限制原因交给客户端。内容审核 403 的降级路径不变。顺带把重试循环的 5xx 从固定清单（500/502/503/504）放宽为一切 >= 500——上游自定义的 550 这类原先会直接甩回客户端，现在按瞬时故障轮转。新增 `tests/_test_restricted_403.py`（6 项）。
 - **修复：`remaining` 的 checkpoint 从来没能被采纳（写者/校验者口径矛盾）**：折叠侧按日志顺序追加，而 `at` 取的是请求**完成**时刻——多线程下会回退几毫秒（本机日志有一对 4.96ms，路由器自己写出的 checkpoint 里有一对 0.47ms），加载侧却要求每个 (账号 × 模型) 的 `at` 严格单调，一处乱序就整份拒绝：每次重启 `/usage/remaining` 都退回从零冷扫（真机实测 3.05~4.5s）。现在折叠侧按 `at` 有序插入（只在乱序时才付 O(n) 挪动，pair 通常几十~几百条；顺序追加仍是 O(1)），加载侧对旧版（日志顺序）缓冲做一次稳定排序并重建累计和/`base`（(at, 增量) 配对不变、已裁剪的死前缀物理丢弃、`base` 记绝对值），形状校验不再要求有序。同一处乱序在窗口求和上的连带错误一并修掉：`_range_sum`/`_range_sum_open` 的二分前提恢复后，乱序日志下的窗口和等于「按排序后重算」的值（旧版会少算、甚至算成 0）。新增 `tests/_test_remaining_checkpoint_order.py`（12 项：乱序日志的折叠与窗口和、乱序/旧版 checkpoint 的重启采纳与逐字节对拍、截断与同尺寸重写仍然作废、两个独立进程的冷折 vs 采纳对拍）。
-- **本地网络工具（`web_search` / `web_fetch`）改成多引擎自动轮换**（[PR #290](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/290)）：旧的单引擎实现只走 DuckDuckGo HTML 版，上游对出口 IP 限流、返回反爬页时，解析不到结果就会把失败误报成「查无结果」，同一网关上的对话都只看到搜不到。现在同一句查询会按 `duckduckgo -> bing -> wikipedia -> stackoverflow -> google news` 自动轮换（只用国际来源；`WB_WEB_ENGINES` 可覆盖顺序与子集），常规引擎（DuckDuckGo / Bing）接手时结果与平常完全一致、模型无感；换成 Wikipedia / Stack Overflow / Google News 这类非常规来源时，结果明确带上 `Source: ...` 并要模型告知用户出处；全部引擎都不可用才回 `web search is temporarily unavailable`（附各家原因，并要求模型不要重试同一句、直接告知使用者）。
+- **本地网络工具（`web_search` / `web_fetch`）改成多引擎自动轮换**（PR #290）：旧的单引擎实现只走 DuckDuckGo HTML 版，上游对出口 IP 限流、返回反爬页时，解析不到结果就会把失败误报成「查无结果」，同一网关上的对话都只看到搜不到。现在同一句查询会按 `duckduckgo -> bing -> wikipedia -> stackoverflow -> google news` 自动轮换（只用国际来源；`WB_WEB_ENGINES` 可覆盖顺序与子集），常规引擎（DuckDuckGo / Bing）接手时结果与平常完全一致、模型无感；换成 Wikipedia / Stack Overflow / Google News 这类非常规来源时，结果明确带上 `Source: ...` 并要模型告知用户出处；全部引擎都不可用才回 `web search is temporarily unavailable`（附各家原因，并要求模型不要重试同一句、直接告知使用者）。
   - 「真的没有结果」与「被限流／拦截」分开分类：HTTP 202/403/429 或反爬页（DDG anomaly 页等签名）判为被挡，引擎进冷却（`WB_WEB_COOLDOWN`，默认 600 秒；其他引擎健康时跳过冷却中的，其他全挂时再补试一轮）；查询结果 TTL 快取（`WB_WEB_CACHE_TTL`，默认 600 秒；空结果 120 秒）＋同 key 併发去重＋对外最小间隔（`WB_WEB_MIN_INTERVAL`，默认 0.5 秒）＋单次搜寻总预算（`WB_WEB_BUDGET`，默认 25 秒）。
   - `web_fetch` 一并硬化：只收文本型内容（PDF 等二进位直接回明确错误）、支援 gzip 压缩、4 MB 读档上限、charset 依标头与 `<meta>` 推断、结果进快取；URL 守卫除原有字面检查外，会解析 DNS 并核对每个位址都是公网（防 DNS rebinding 把 fetch 指进内网）；新增 `WB_WEB_TOOLS_PROXY` 给这组工具单独指定出口代理。
   - 多引擎轮换、冷却与失败分类写进看板日志（`tag=webtools`）；测试：`tests/_test_local_web_tools.py` 从 68 项扩到 120 项（轮换、来源标注、冷却、快取与节流、失败分类、抓取闸门、DNS/IP 守卫，全部离线跑）；`release/portable_runtime.py` 的运行时契约补 `Lib/gzip.py`。
@@ -826,15 +825,15 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
 
 - **找回合并 #267 时被整块回退的四组面板实现**（issue #270）：`6cd1bc0` 是一次合并提交，解 `dashboard.html` 冲突时整块取了 #267 那侧（其基点比当时的 main 落后六轮），把上游同文件里的近期工作一起带掉了——#265 的整套表头排序、#261 的「今日活动」列与签到记录弹窗、#262 的设置页更新检查卡片、#264 的剩余用量优先调度设置，以及 #268 的「顶部页签显示」区块（它被挤进了运行日志页）。`git show --stat` 在合并提交上只跟第一父比、CI 又因为 #265 当年没配套件而放行，所以这是一次静默回退。本次以 `1642b93`（CI 全绿的那棵树）为基线重做合并、冲突处两边都留，并给页内「签到与活跃记录」看板那套函数改名（`*ActivityBoard`），让它与 #261 的弹窗并存而不互相顶掉。新增 `tests/_test_panel_subsystems.js` 钉住这四组子系统的存在与接线——把 `dashboard.html` 换回 `6cd1bc0` 那棵树时它会红。
 
-- **剩余用量估算第二批 / 第三批**（[PR #264](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/264)，感谢 [@aodianjun](https://github.com/aodianjun)）：分段记账（撞线把窗口切成两段，「已用」只算本窗口）、按 (区域, 模型) 汇总总剩余、按需过滤（昨日 00:00 起既没消耗也没撞线的组合不参与）、免费模型 6004 的限额联动（写进凭证档、跨重启保持）、`usage/estimate-daily.json` 按天归档并按 6/3/1 加权估算，外加三处修复：`_pair_trim` 的累计和重基（旧版写下的坏 checkpoint 升级后自动作废重建）、事件日志跟随 `--usage-dir`、remaining 折叠接上 checkpoint 写盘。
+- **剩余用量估算第二批 / 第三批**（PR #264，感谢 贡献者）：分段记账（撞线把窗口切成两段，「已用」只算本窗口）、按 (区域, 模型) 汇总总剩余、按需过滤（昨日 00:00 起既没消耗也没撞线的组合不参与）、免费模型 6004 的限额联动（写进凭证档、跨重启保持）、`usage/estimate-daily.json` 按天归档并按 6/3/1 加权估算，外加三处修复：`_pair_trim` 的累计和重基（旧版写下的坏 checkpoint 升级后自动作废重建）、事件日志跟随 `--usage-dir`、remaining 折叠接上 checkpoint 写盘。
 
-- **剩余用量优先调度（默认关）+ 超限对话页内轮转与暖号回退**（[PR #263](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/263)，感谢 [@aodianjun](https://github.com/aodianjun)）：设置页新增「剩余用量优先调度」——某 (账号 × 模型) 的估计剩余越接近耗尽，分到的请求越多（先把快用完的额度用掉）；默认关闭，开启后接近耗尽的账号会明显多接流量、也可能更早撞到上游限额。对话页在账号撞限时改为页内轮转，并按 `WB_AFFINITY_PAGE_SIZE` 回退到暖号。
+- **剩余用量优先调度（默认关）+ 超限对话页内轮转与暖号回退**（PR #263，感谢 贡献者）：设置页新增「剩余用量优先调度」——某 (账号 × 模型) 的估计剩余越接近耗尽，分到的请求越多（先把快用完的额度用掉）；默认关闭，开启后接近耗尽的账号会明显多接流量、也可能更早撞到上游限额。对话页在账号撞限时改为页内轮转，并按 `WB_AFFINITY_PAGE_SIZE` 回退到暖号。
 
-- **所有数据表支持点表头排序**（[PR #265](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/265)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：任意数据表点表头即可按该列升序/降序，数字列按数值、时间列按时间、其余按文本；带 `aria-sort` 与「这些表不参与排序」的清单（`SORT_DENY_TABLES`），分区域渲染的表格也各自接上。
+- **所有数据表支持点表头排序**（PR #265，感谢 [@LeoK77S](https://github.com/LeoK77S)）：任意数据表点表头即可按该列升序/降序，数字列按数值、时间列按时间、其余按文本；带 `aria-sort` 与「这些表不参与排序」的清单（`SORT_DENY_TABLES`），分区域渲染的表格也各自接上。
 
-- **账号列表的「今日活动」列与签到记录弹窗**（[PR #261](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/261)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：账号表每行显示该账号今天签到/活跃的结果（成功 / 失败 / 无记录），点开是它自己的签到记录弹窗，可按 区间 / 账号 / 任务 / 结果 筛选，数据读 `GET /activity/history`（一行一次真实尝试）。
+- **账号列表的「今日活动」列与签到记录弹窗**（PR #261，感谢 [@LeoK77S](https://github.com/LeoK77S)）：账号表每行显示该账号今天签到/活跃的结果（成功 / 失败 / 无记录），点开是它自己的签到记录弹窗，可按 区间 / 账号 / 任务 / 结果 筛选，数据读 `GET /activity/history`（一行一次真实尝试）。
 
-- **设置页新增「更新检查」卡片**（[PR #262](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/262)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：显示当前版本 / 最新版本 / 上次检查时间，可手动「立即检查更新」；另有「每天自动检查更新」开关（默认关闭，只检查、不下载不安装）。
+- **设置页新增「更新检查」卡片**（PR #262，感谢 [@LeoK77S](https://github.com/LeoK77S)）：显示当前版本 / 最新版本 / 上次检查时间，可手动「立即检查更新」；另有「每天自动检查更新」开关（默认关闭，只检查、不下载不安装）。
 
 - **IPv4-mapped 的回环对端也算可信代理**：Windows 双栈下连 `127.0.0.1` 的对端会显示成 `::ffff:127.0.0.1`，而 `ipaddress` 在 Python 3.13 之前不把 IPv4-mapped 地址算作回环——仓库声称支持 3.9，于是在这些版本上本机反代的请求会被当成不可信来源，登录限流退化成所有客户端共用一个桶（#243 修掉的那个问题）。只在回环判定上补一个分支，`TRUSTED_PROXIES` 的匹配口径未动。
 
@@ -846,21 +845,21 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
 
 - **国内版连登管家与企业版门控**（口径参考 [linguo2625469/workbuddy2api-panel](https://github.com/linguo2625469/workbuddy2api-panel)）：把连登这一整套接进调度器——昨日漏签且有补签卡时自动补签（保连登）、7d/14d/28d 档位解锁即自动兑换（积分 / 能量 / 补签卡 / 抽奖次数）、有抽奖次数自动抽完，全程幂等（未解锁 / 已领过 / 没有次数都静默跳过）；同时按上游实测把企业版账号从成长体系里摘出去——企业号没有个人成长体系（`/activity/growth/*` 一律 403、签到 400 `code 10001`），签到 / 活跃上报 / 猫猫旅行 / 夜猫子 / 连登管家五类调用一律跳过，面板也不再给它渲染可签到标记；顺带补上新手礼包与活动补偿的领取（`claim-gift` / `claim-compensation`，每号一次、已领静默跳过）。
 
-- **小响应不再白付 40ms、突发并发不再卡 1 秒**（[PR #237](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/237)，感谢 [@aodianjun](https://github.com/aodianjun)）：服务端关掉 Nagle（响应头与响应体两次 write 不再互相等 ACK，werkzeug/uvicorn 同做法），listen backlog 从 stdlib 默认的 5 提到 128（面板打开一页就是 ~7 个并发）。真机（OpenWrt / Celeron N2840）：`/health` 中位 50.0ms → 1.41ms，64 并发突发「卡 ≥1s」43/64 → 0/64。顺带把单请求体上限默认从 50MB 收到 16MB（`WB_MAX_PAYLOAD_BYTES` 可调回）——读 body 发生在 chat 信号量之前，路由器上几个并发大 body 就能把内存打穿。
+- **小响应不再白付 40ms、突发并发不再卡 1 秒**（PR #237，感谢 贡献者）：服务端关掉 Nagle（响应头与响应体两次 write 不再互相等 ACK，werkzeug/uvicorn 同做法），listen backlog 从 stdlib 默认的 5 提到 128（面板打开一页就是 ~7 个并发）。真机（OpenWrt / Celeron N2840）：`/health` 中位 50.0ms → 1.41ms，64 并发突发「卡 ≥1s」43/64 → 0/64。顺带把单请求体上限默认从 50MB 收到 16MB（`WB_MAX_PAYLOAD_BYTES` 可调回）——读 body 发生在 chat 信号量之前，路由器上几个并发大 body 就能把内存打穿。
 
-- **面板轮询不再自己把自己堵住**（[PR #238](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/238)，感谢 [@aodianjun](https://github.com/aodianjun)）：`getJSON` 加 URL 级单飞（冷窗口时同一 URL 曾发 13 份、6 份并发，还把 `/accounts`、`/scheduler` 一起堵住）；日志页改成只 append 新行、最近请求渲染前比指纹跳过；英文界面的 i18n 观察者加 WeakMap 缓存；修掉会话失效后 401 轮询停不下来的 bug；`/v1/models?realm=all` 轮询从 5s 改为 10 分钟 TTL。
+- **面板轮询不再自己把自己堵住**（PR #238，感谢 贡献者）：`getJSON` 加 URL 级单飞（冷窗口时同一 URL 曾发 13 份、6 份并发，还把 `/accounts`、`/scheduler` 一起堵住）；日志页改成只 append 新行、最近请求渲染前比指纹跳过；英文界面的 i18n 观察者加 WeakMap 缓存；修掉会话失效后 401 轮询停不下来的 bug；`/v1/models?realm=all` 轮询从 5s 改为 10 分钟 TTL。
 
-- **请求热路径提速**（[PR #239](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/239)，感谢 [@aodianjun](https://github.com/aodianjun)）：指纹判定从小写副本上的字面量 `in` 走（等价性按 `re.IGNORECASE` 的 Unicode 特例归一化后逐码点验证），`/v1/chat/completions` 不再重复构建上游 body，token 估算改单遍扫描，`wb_settings.load` 加 (path, mtime, size) 缓存（写入仍即时可见）。168KB 请求的 pre-upstream 合计 48.07ms → 18.50ms。
+- **请求热路径提速**（PR #239，感谢 贡献者）：指纹判定从小写副本上的字面量 `in` 走（等价性按 `re.IGNORECASE` 的 Unicode 特例归一化后逐码点验证），`/v1/chat/completions` 不再重复构建上游 body，token 估算改单遍扫描，`wb_settings.load` 加 (path, mtime, size) 缓存（写入仍即时可见）。168KB 请求的 pre-upstream 合计 48.07ms → 18.50ms。
 
-- **用量聚合最后两个全量读者改增量，外加三个 bug**（[PR #240](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/240)，感谢 [@aodianjun](https://github.com/aodianjun)）：`perf_stats` 加窗口预过滤（`range=today` 389~422ms → 211ms）、`count_usage_rows` 改增量折叠（319ms → 0.23ms，位置校验不过才从零重数）；修掉 checkpoint 空闲也整份重写（每 900s 白写 120KB）、`wb_agents.integrate()` 回滚分支的 `NameError`（多文件客户端写一半失败时既不回滚也不写 state）、两处死代码。
+- **用量聚合最后两个全量读者改增量，外加三个 bug**（PR #240，感谢 贡献者）：`perf_stats` 加窗口预过滤（`range=today` 389~422ms → 211ms）、`count_usage_rows` 改增量折叠（319ms → 0.23ms，位置校验不过才从零重数）；修掉 checkpoint 空闲也整份重写（每 900s 白写 120KB）、`wb_agents.integrate()` 回滚分支的 `NameError`（多文件客户端写一半失败时既不回滚也不写 state）、两处死代码。
 
-- **OpenWrt 预热器覆盖面板真正轮询的接口**（[PR #241](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/241)，感谢 [@aodianjun](https://github.com/aodianjun)）：预热清单 5 → 20 个目标（补上带 range 的 `/usage`、`/usage/perf` 与 `realm=intl|cn`、by-account、timeseries 四个窗口），服务启动后后台预热一次，预热 cron 由 `*/12` 收紧到 `*/2`（缓存命中不延长 TTL，间隔必须显著小于 TTL）。
+- **OpenWrt 预热器覆盖面板真正轮询的接口**（PR #241，感谢 贡献者）：预热清单 5 → 20 个目标（补上带 range 的 `/usage`、`/usage/perf` 与 `realm=intl|cn`、by-account、timeseries 四个窗口），服务启动后后台预热一次，预热 cron 由 `*/12` 收紧到 `*/2`（缓存命中不延长 TTL，间隔必须显著小于 TTL）。
 
-- **按 API Key 归属表可收起「(切换前)」行**（[PR #242](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/242)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：表头新增与「启用价估算」同款的开关，默认显示、偏好存服务端；同时「启动参数」只在日志里确实出现过它的用量时才占一行（面板有 key 时它恒为 0）。
+- **按 API Key 归属表可收起「(切换前)」行**（PR #242，感谢 [@LeoK77S](https://github.com/LeoK77S)）：表头新增与「启用价估算」同款的开关，默认显示、偏好存服务端；同时「启动参数」只在日志里确实出现过它的用量时才占一行（面板有 key 时它恒为 0）。
 
-- **登录限流按真实来源 IP 分桶**（[PR #243](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/243)，感谢 [@aodianjun](https://github.com/aodianjun)）：反代部署下所有浏览器与缓存预热器共用一个 `127.0.0.1` 桶，一个人连错 5 次就把所有人锁 60 秒。现在只在对端可信（回环或 `WB_TRUSTED_PROXIES` 列出的代理）时才读 `X-Real-IP` / `X-Forwarded-For`，否则仍按对端地址分桶——公网客户端伪造头换不了桶。阈值、窗口与会话语义一行未动。
+- **登录限流按真实来源 IP 分桶**（PR #243，感谢 贡献者）：反代部署下所有浏览器与缓存预热器共用一个 `127.0.0.1` 桶，一个人连错 5 次就把所有人锁 60 秒。现在只在对端可信（回环或 `WB_TRUSTED_PROXIES` 列出的代理）时才读 `X-Real-IP` / `X-Forwarded-For`，否则仍按对端地址分桶——公网客户端伪造头换不了桶。阈值、窗口与会话语义一行未动。
 
-- **上游连接复用**（[PR #245](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/245)，感谢 [@aodianjun](https://github.com/aodianjun)）：urllib 写死 `Connection: close`，每个请求都要重新 TCP+TLS 握手（真机裸握手 TCP 55.5ms、TLS 118.0ms，是请求路径上最大的一笔）。新增 `wb_upstream_pool.py`：按（目标, 代理串）分池复用连接，每键最多 2 条空闲、LIFO、90s 回收、取出探活、复用前重置读超时、只在 body 读到自然结尾时归还。真机 A/B：14 条流式请求的 TCP 连接 14 → 1，loopback p50 19.9ms → 13.3ms、经真实 RTT 链路 36.2ms → 20.4ms。只在「还没发出请求体 / 还没读到任何响应字节」时安全重试一次；非 http(s) 目标、非 HTTP 代理、3xx 一律回退原路径，`WB_UPSTREAM_KEEPALIVE=0` 可整条关掉。
+- **上游连接复用**（PR #245，感谢 贡献者）：urllib 写死 `Connection: close`，每个请求都要重新 TCP+TLS 握手（真机裸握手 TCP 55.5ms、TLS 118.0ms，是请求路径上最大的一笔）。新增 `wb_upstream_pool.py`：按（目标, 代理串）分池复用连接，每键最多 2 条空闲、LIFO、90s 回收、取出探活、复用前重置读超时、只在 body 读到自然结尾时归还。真机 A/B：14 条流式请求的 TCP 连接 14 → 1，loopback p50 19.9ms → 13.3ms、经真实 RTT 链路 36.2ms → 20.4ms。只在「还没发出请求体 / 还没读到任何响应字节」时安全重试一次；非 http(s) 目标、非 HTTP 代理、3xx 一律回退原路径，`WB_UPSTREAM_KEEPALIVE=0` 可整条关掉。
 
 - **每日活跃打卡的日志带上网页通道结果**（issue #236）：国际版打卡分两步，桌面端那条轻量对话几乎不会失败，真正决定 30/50 积分的是网页通道会话——而巡检日志只写「✓ 每日活跃对话成功」，网页通道失败时面板上完全看不出来，只能等第二天发现积分没涨。现在巡检与手动打卡的日志都直接带上结果（`网页通道 completed：N 段输出，N ms` / `网页通道失败：<原因>`），与国内签到那条日志的写法一致。
 
@@ -871,9 +870,9 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
   - **移动端顶栏**：≤640px 主 Tab 行改成横向滚动（与 `.page-nav` 在 ≤860px 的做法一致），按钮保持可读宽度、放得下时仍然平分整行——issue 里的实测溢出（414px +5px、360px +19px、320px +59px）全部归零，390px 五个 Tab 一行放得下；
   - 测试：`tests/_test_agents.py` +11 项、`tests/_test_panel_route_auth.py` +4 项（远程来源读 `enabled:false`、写 403、容器标记压过回环、能力探测两侧答案）、`tests/_test_agent_ui.js` +3 项（入口隐藏与书签回退）；`tests/_mobile_check.py` 的 `nav-equal-width` 不再写死 4 个 Tab，改钉「标签不截断 / 不顶出导航条 / 填满整行」三条几何性质。
 
-- **剩余用量估算：把上游 24h 窗口的预算反推出来**（[PR #247](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/247)，感谢 [@aodianjun](https://github.com/aodianjun)）：上游按 24 小时窗口给「账号 × 模型」配额（用满即 429 / code 6004，带重置墙钟），预算数字却从不公开。新增 `GET /usage/remaining` 与数据看板「剩余用量估算」区块：**预算 = 撞线账号在窗口内用量的平均**（撞线那一刻该账号「自窗口起点以来的成功用量」就是一个样本；按区域聚合，先按账号平均、再跨账号平均），**已用从各账号自己的重置时刻起算**，重置时刻还在未来的组合（冷却中）剩余记 0 并显示恢复时间；没有撞线记录的组合按最近 24h 统计并标「按 24h 估算」——窗口起点必然落在最近 24h 内，所以那是剩余量的下界，偏保守。样本由 429 处理路径**实时**写进 `usage/limit-events.jsonl`：一次请求的重试可能接连撞好几个账号，而日志里只有最后那个账号留着带归属的 429 行，光靠日志会漏掉大部分撞线；历史日志里带账号的 429 行作补充，按（账号 + 模型 + 重置时刻）去重。新增 `tests/_test_remaining_usage.py`（15 项）与 `tests/_test_remaining_usage.js`（26 项）。
+- **剩余用量估算：把上游 24h 窗口的预算反推出来**（PR #247，感谢 贡献者）：上游按 24 小时窗口给「账号 × 模型」配额（用满即 429 / code 6004，带重置墙钟），预算数字却从不公开。新增 `GET /usage/remaining` 与数据看板「剩余用量估算」区块：**预算 = 撞线账号在窗口内用量的平均**（撞线那一刻该账号「自窗口起点以来的成功用量」就是一个样本；按区域聚合，先按账号平均、再跨账号平均），**已用从各账号自己的重置时刻起算**，重置时刻还在未来的组合（冷却中）剩余记 0 并显示恢复时间；没有撞线记录的组合按最近 24h 统计并标「按 24h 估算」——窗口起点必然落在最近 24h 内，所以那是剩余量的下界，偏保守。样本由 429 处理路径**实时**写进 `usage/limit-events.jsonl`：一次请求的重试可能接连撞好几个账号，而日志里只有最后那个账号留着带归属的 429 行，光靠日志会漏掉大部分撞线；历史日志里带账号的 429 行作补充，按（账号 + 模型 + 重置时刻）去重。新增 `tests/_test_remaining_usage.py`（15 项）与 `tests/_test_remaining_usage.js`（26 项）。
 
-- **perf(usage): 剩余用量估算不再重复计算**（[PR #248](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/248)，感谢 [@aodianjun](https://github.com/aodianjun)）：每个「账号 × 模型」的用量缓冲从 deque-of-tuple 换成**时间戳 + 累计和**（窗口求和 = 两次二分 + 一次相减，O(log n)，约 16 字节/行），载荷挂 15 秒短 TTL（`WB_REMAINING_TTL`）并支持 `ETag` / `If-None-Match`：面板 5 秒一轮的轮询在 TTL 内复用上次算好的载荷（连日志尾部都不再扫），带条件请求时回 304。实测 2 万行缓冲：轮询一分钟 21.5ms → 2.9ms、缓冲内存 2.3MB → 321KB（116 → 16 字节/行）、热重建 1.8ms → 0.7ms；并修掉一处裁剪后累计和的重基错误（`tests/_test_remaining_usage.py` 的 600 行对拍用例抓到的，15 → 18 项）。
+- **perf(usage): 剩余用量估算不再重复计算**（PR #248，感谢 贡献者）：每个「账号 × 模型」的用量缓冲从 deque-of-tuple 换成**时间戳 + 累计和**（窗口求和 = 两次二分 + 一次相减，O(log n)，约 16 字节/行），载荷挂 15 秒短 TTL（`WB_REMAINING_TTL`）并支持 `ETag` / `If-None-Match`：面板 5 秒一轮的轮询在 TTL 内复用上次算好的载荷（连日志尾部都不再扫），带条件请求时回 304。实测 2 万行缓冲：轮询一分钟 21.5ms → 2.9ms、缓冲内存 2.3MB → 321KB（116 → 16 字节/行）、热重建 1.8ms → 0.7ms；并修掉一处裁剪后累计和的重基错误（`tests/_test_remaining_usage.py` 的 600 行对拍用例抓到的，15 → 18 项）。
 
 - **「国际版每日活跃打卡」的说明精简**：设置页那段解释删掉实现细节与「会消耗少量积分」的提示，只留「国际版账号每日打卡时，除桌面端身分的轻量对话外，再走一次网页通道的会话。默认开启。」；英文与正體中文词条同步。
 
@@ -885,7 +884,7 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
 
 看板细节打磨与发布自动化：工具栏文案与顺序重排、页面头部与区块标题样式统一、用量卡片字号配色对齐、隐藏冗余按钮；发布侧改由 tag 触发自动打包并开 Draft Release，另修好猫猫旅行的 Buddy 误判：
 
-- **猫猫旅行不再误判「没有 Buddy」**（[PR #235](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/235)，感谢 [@ayeaaaa](https://github.com/ayeaaaa)）：`travel/status` 的 `buddy_id` 是**当前旅行实例**的 id，猫在家（idle）时恒为 0，之前拿它判断「有没有 Buddy」，于是所有 idle 账号（包括早就领过 Buddy 的）点旅行都会被挡下。现在以 `depart` 返回的 400 `no active buddy` 为准：先直接派，确实缺 Buddy 才完成并领取 `first_buddy`（其奖励就是 Buddy 实例）后重试一次，其余失败原样透出上游提示。
+- **猫猫旅行不再误判「没有 Buddy」**（PR #235，感谢 [@ayeaaaa](https://github.com/ayeaaaa)）：`travel/status` 的 `buddy_id` 是**当前旅行实例**的 id，猫在家（idle）时恒为 0，之前拿它判断「有没有 Buddy」，于是所有 idle 账号（包括早就领过 Buddy 的）点旅行都会被挡下。现在以 `depart` 返回的 400 `no active buddy` 为准：先直接派，确实缺 Buddy 才完成并领取 `first_buddy`（其奖励就是 Buddy 实例）后重试一次，其余失败原样透出上游提示。
 
 - **页面头部结构统一**：「网关与账号」页补上标题 + 一行说明（原来直接从卡片开始），并给「网关设置」补上同款说明行（原来只有标题）——五个页面现在都是「16px 深色标题 + 12px 灰字说明」。新标题不在 `<section>` 里，所以不会变成侧栏「本页导航」项；英文与正體中文词条同步补上。
 
@@ -903,46 +902,46 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
 
 - **面板隐藏「网页通道打卡 (国际版)」按钮**：网页通道那一步已经由设置里的「国际版每日活跃打卡」自动带在「每日活跃打卡」里，单独那个按钮不再上屏（手动补跑走 `/accounts/daily-chat-web`）。按钮元素留在 DOM 里但始终 `display:none`，要放回面板时去掉它并恢复 `updateUI()` 里的按视图显隐即可。
 
-- **tag 触发的发布打包与 Draft Release（issue #28）**：`v*` tag 现在由 `.github/workflows/release.yml` 一条链路走完——校验 tag / `wb_proxy.py` / `wrt` 包 Makefile 三处版本一致，拿到**完整测试矩阵**（Ubuntu 3.9 + Ubuntu 3.12 + Windows 3.12，腿名从 `tests.yml` 读出来逐条核对）后，构建便携 ZIP、OpenWrt `.ipk` 与 `.apk`，按最终资产生成 `SHA256SUMS`，最后创建或更新 **Draft Release**。工作流永不 publish，最后一步还会断言它仍是 draft。便携 ZIP 是**绿色包**：在 `windows-latest` 上按「既有线上包那份运行时的文件集合」裁剪钉死并校验 sha256 的上游 CPython 3.12 运行时（527 个文件），打进 `wb-proxy/python/`，然后用包内解释器**真的启动一次网关并探通 `/health`**，所以资产不是被换了名字的源码包。包内 `release-manifest.json` 记录版本、`root`、`python/` 运行时子树与受保护目录 `accounts/`、`usage/`，作为自更新（#29）的消费契约；`release/portable.txt` 的显式清单同时补上了 `pricing/pricing.json` 这类运行时数据（`wb_pricing._candidate_file()` 优先读它）。OpenWrt 配方来自 #190 引用的 `aodianjun/workbuddy2api-hub/wrt/`，审计后并入：保留 `.ipk`/`.apk` 两个打包脚本、包 Makefile、init.d、uci 配置与面板缓存预热器；去掉 fork 专属的 GitHub 自更新器（`workbuddy2api-update` 及其 cron、`auto_update` 选项——OpenWrt 升级走包管理器）、fork 的工作流激活脚本与上游同步工作流，以及钉死上游 commit 的 `PIN_SHA`/`PIN_VER`（配方进了上游仓库后"从 GitHub 拉另一个 commit 的上游源码"没有意义，版本改为取自当前检出）。`-ci` 演练 tag 走完全相同的打包与 draft 流程，只是额外标成 prerelease。**只有 `v*` tag 推送能写 release**：`workflow_dispatch` 是 packaging-only，写入点单独放在一个 `if:` 为「事件是 push 且 ref 是 `refs/tags/v*`」的 job 里，手动运行的任何输入组合都够不到它（因此手动运行也不再有 `dry_run` 开关）。新增 `tests/_test_release_assets.py`（60 项）：清单覆盖每个 `wb_*.py` 与 `pricing/pricing.json`、清单路径都存在且不含受保护目录、运行时裁剪规则与启动契约（缺 `python.exe`／混进 `Lib/multiprocessing`／残留 `.pdb` 都必须被拒）、ZIP 结构（`wb-proxy/` + `python/` + 标记文件）与"不是源码包"、重建逐字节相同、`SHA256SUMS` 覆盖每个资产且随字节变化、正文重写幂等且保留维护者写在标记之上的说明、矩阵腿名确实来自 `tests.yml`（删一条腿就会少一条要求）、工作流必须 `--draft`、便携资产必须在 Windows 上打包并启动、任何写 release 的路径都必须拿到完整矩阵，以及**「只有 tag 推送能到写入点」这条不变量本身**。后者配了一张命令形态表：`gh release create/edit/upload/delete`、显式 `-X/--method POST|PATCH|PUT|DELETE`、以及**靠 `-f`/`-F`/`--field`/`--raw-field`/`--input` 触发隐式 POST 的 `gh api`** 都算写，显式 `-X GET`/`--method GET` 与 `echo` 出来的命令不算；扫描前先归一化 `\` 续行，并按 `&&`/`||`/`;` 切分，所以被拆开的命令也跑不掉。变异测试常驻：把写入点搬到 dispatch 路径、塞进别的 job、改成单行 `run:`、用隐式 POST 的 `gh api` 建 release、给 `workflow_dispatch` 加一个可能授权写入的输入、或抹掉全部写入点，检查器都必须判红。
+- **tag 触发的发布打包与 Draft Release（issue #28）**：`v*` tag 现在由 `.github/workflows/release.yml` 一条链路走完——校验 tag / `wb_proxy.py` / `wrt` 包 Makefile 三处版本一致，拿到**完整测试矩阵**（Ubuntu 3.9 + Ubuntu 3.12 + Windows 3.12，腿名从 `tests.yml` 读出来逐条核对）后，构建便携 ZIP、OpenWrt `.ipk` 与 `.apk`，按最终资产生成 `SHA256SUMS`，最后创建或更新 **Draft Release**。工作流永不 publish，最后一步还会断言它仍是 draft。便携 ZIP 是**绿色包**：在 `windows-latest` 上按「既有线上包那份运行时的文件集合」裁剪钉死并校验 sha256 的上游 CPython 3.12 运行时（527 个文件），打进 `wb-proxy/python/`，然后用包内解释器**真的启动一次网关并探通 `/health`**，所以资产不是被换了名字的源码包。包内 `release-manifest.json` 记录版本、`root`、`python/` 运行时子树与受保护目录 `accounts/`、`usage/`，作为自更新（#29）的消费契约；`release/portable.txt` 的显式清单同时补上了 `pricing/pricing.json` 这类运行时数据（`wb_pricing._candidate_file()` 优先读它）。OpenWrt 配方来自 #190 引用的 项目内置的 `wrt/` 目录，审计后并入：保留 `.ipk`/`.apk` 两个打包脚本、包 Makefile、init.d、uci 配置与面板缓存预热器；去掉 fork 专属的 GitHub 自更新器（`workbuddy2api-update` 及其 cron、`auto_update` 选项——OpenWrt 升级走包管理器）、fork 的工作流激活脚本与上游同步工作流，以及钉死上游 commit 的 `PIN_SHA`/`PIN_VER`（配方进了上游仓库后"从 GitHub 拉另一个 commit 的上游源码"没有意义，版本改为取自当前检出）。`-ci` 演练 tag 走完全相同的打包与 draft 流程，只是额外标成 prerelease。**只有 `v*` tag 推送能写 release**：`workflow_dispatch` 是 packaging-only，写入点单独放在一个 `if:` 为「事件是 push 且 ref 是 `refs/tags/v*`」的 job 里，手动运行的任何输入组合都够不到它（因此手动运行也不再有 `dry_run` 开关）。新增 `tests/_test_release_assets.py`（60 项）：清单覆盖每个 `wb_*.py` 与 `pricing/pricing.json`、清单路径都存在且不含受保护目录、运行时裁剪规则与启动契约（缺 `python.exe`／混进 `Lib/multiprocessing`／残留 `.pdb` 都必须被拒）、ZIP 结构（`wb-proxy/` + `python/` + 标记文件）与"不是源码包"、重建逐字节相同、`SHA256SUMS` 覆盖每个资产且随字节变化、正文重写幂等且保留维护者写在标记之上的说明、矩阵腿名确实来自 `tests.yml`（删一条腿就会少一条要求）、工作流必须 `--draft`、便携资产必须在 Windows 上打包并启动、任何写 release 的路径都必须拿到完整矩阵，以及**「只有 tag 推送能到写入点」这条不变量本身**。后者配了一张命令形态表：`gh release create/edit/upload/delete`、显式 `-X/--method POST|PATCH|PUT|DELETE`、以及**靠 `-f`/`-F`/`--field`/`--raw-field`/`--input` 触发隐式 POST 的 `gh api`** 都算写，显式 `-X GET`/`--method GET` 与 `echo` 出来的命令不算；扫描前先归一化 `\` 续行，并按 `&&`/`||`/`;` 切分，所以被拆开的命令也跑不掉。变异测试常驻：把写入点搬到 dispatch 路径、塞进别的 job、改成单行 `run:`、用隐式 POST 的 `gh api` 建 release、给 `workflow_dispatch` 加一个可能授权写入的输入、或抹掉全部写入点，检查器都必须判红。
 
 ## v1.6.18
 
 看板体验与性能版本：侧栏区块导航回归、账号区可折叠、用量聚合全面提速，并新增智能体配置页、账号活跃历史与更新检查：
 
 - **侧栏区块导航回归**：每个主页面左侧恢复「本页导航」——导航项按页面内的 section 现场生成、滚动自动高亮、点击把锚点写进地址栏；新增「回到顶部」与可收起（收起状态存 localStorage，窄屏下自动变横向胶囊行），#169 把首行撑高的布局缺陷一并修掉（页面内容包一层 `.page-nav-body`，区块间距回到 20px）；
-- **账号区可折叠**（[PR #201](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/201)、[PR #226](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/226)，感谢 [@teddyli18000](https://github.com/teddyli18000)，issue #176）：「账号列表」标题旁的小三角把整块账号区收起，选择存在服务端（`accounts_collapsed`），换浏览器、重启服务都记得，账号轮询照常跑；
+- **账号区可折叠**（PR #201、PR #226，感谢 [@teddyli18000](https://github.com/teddyli18000)，issue #176）：「账号列表」标题旁的小三角把整块账号区收起，选择存在服务端（`accounts_collapsed`），换浏览器、重启服务都记得，账号轮询照常跑；
 - **数据看板 KPI 拆分与双币金额**：六张卡拆成八张——「平均首字延迟」从生成速度卡里独立出来（耗时留在速度卡），「请求数 & 成功率」拆成两张（成功率按有无失败染绿/琥珀）；「API 等价花费」不再挂货币切换按钮，改成与网关页一致的 `￥0.197 / $0.028`（人民币红、美元绿）；去掉「当前为『全部历史』视图，两张卡片口径相同」那句提示；
 - **页签与区块改名**：页签「网关与运维 → 网关与账号」「数据指标看板 → 数据看板」，标题「WorkBuddy 网关看板 → WorkBuddy 网关」；设置页区块「API Key 与出口绑定 → API Key」「代理槽 → 账号代理槽」「限额 → 账号限额」「OpenRouter 价估算 → 模型价格估算」「429 自动切换出站身分 → 自动切换出站身份」「本地网络工具 (web_search / web_fetch) → 本地网络工具」；网关页「账号 → 账号列表」「当前禁用账号与模型 → 当前禁用」「当前版本模型库与能力清单 → 网关模型清单」。导航项由区块 h2 现场生成，侧栏与页内小标题两处同步；
 - **网关页用量卡片标出区域**：`网关调用量` / `估算价格` / `请求成功率` 的数字本来就按当前视图区域取（`/usage` 等接口带 `realm`），标题补上「（国际版）/（国内版）」跟着区域卡片切换；
-- **正體中文（台灣）介面**（[PR #204](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/204)，感谢 [@Cekxri](https://github.com/Cekxri)）：看板語言從「简体中文 ⇄ English」擴充為三態循環「简 → 繁 → English」。正體中文以 OpenCC 台灣用語轉換（軟體、網路、記憶體、預設、登入、帳號…），切回簡中時還原原文。語言偏好採三層優先序：URL `?lang=` > 瀏覽器 `localStorage` 覆蓋 > 實例預設值；网关设置里可保存實例預設語言，右上角按钮只覆蓋当前浏览器。新增 `tests/_test_i18n_traditional.js`（39 项）与 `tests/_test_ui_language.py`（13 项）；
-- **智能体配置页**（[PR #219](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/219)，感谢 [@2xz7vmvpv4-art](https://github.com/2xz7vmvpv4-art)）：探测本机已装的 Claude Code / Codex CLI / OpenCode / DSH / Crush，一键把它们的配置指向本网关（改前自动备份、可字节级还原、外部改动可感知），只碰本机配置文件，不参与请求路径；
-- **账号签到与每日活跃历史**（[PR #206](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/206)，感谢 [@teddyli18000](https://github.com/teddyli18000)）：签到与活跃打卡结果落库，新增 `GET /activity/history` 读接口；
-- **新版本检查**（[PR #207](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/207)，感谢 [@teddyli18000](https://github.com/teddyli18000)）：面板可发现上游新版本，默认关闭，开启后每天最多查一次 GitHub；
-- **OAuth 授权链接一键复制**（[PR #222](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/222)，感谢 [@AstrosQ](https://github.com/AstrosQ)）：添加账号弹窗里的官方授权链接可直接复制；
-- **用量聚合全面提速**（[PR #223](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/223)、[PR #189](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/189)，感谢 [@aodianjun](https://github.com/aodianjun)）：折叠循环重构（一行只读一次字段、不再每行造默认字典）、聚合扫描不再构造悬停明细、总开关整扫只问一次；整表重建改为增量——只折日志尾部新增的行，并把聚合状态连同位置写进数据目录，重启后从 checkpoint 续读，不再冷扫全量日志；
-- **面板静态页 ETag + 304**（[PR #224](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/224)，感谢 [@aodianjun](https://github.com/aodianjun)）：首页从 `no-store` 改成 `no-cache` + `ETag`（文件 mtime/size 与注入语言一起算进校验符），命中条件请求回 304，不再每次重下 400KB；
-- **修复 cn 区 429 中文重置时间被当成账号级冷却**（[PR #221](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/221)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：`reset at …` 之外补上「将在 … 重置」文案，解析不出 reset 时间的 429 不再退化成整账号 2 小时冷却；
-- **账号被熔断 / 降权时，看板与报错都会说清楚是谁、卡在哪一条**（[PR #228](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/228)，感谢 [@shuishuipingan](https://github.com/shuishuipingan)）：账号卡片新增「熔断 Xm」「降权 Xm」徽章（熔断优先于冷却展示），「当前禁用总览」把熔断与降权各列一行；新增 `Account.unavailable_reason()`，把「哪个账号、卡在哪一条」拼到那条 503 后面；上游连接抖动的日志行补上账号 UID。新增 `tests/_test_pool_diagnostics.py`（13 项）与 `tests/_test_account_penalty_badges.js`（18 项）；
-- **修复国内版成长任务全部接取失败与猫猫旅行 400**（[PR #217](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/217)，感谢 [@ayeaaaa](https://github.com/ayeaaaa)）：满足 `first_buddy` 前置链；
-- **修复 web 工具可被重定向到私网**（[PR #212](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/212)，感谢 [@AstrosQ](https://github.com/AstrosQ)）：跳转目标同样过 URL 白名单，环回 / 私网 / 链路本地地址直接拒绝；
-- **修复 `/pricing` 未要求面板会话**（[PR #210](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/210)，感谢 [@teddyli18000](https://github.com/teddyli18000)）：管理面接口的鉴权边界与其它管理路由对齐；
-- **修复「当前禁用」汇总跨区域串台**（[PR #215](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/215)，感谢 [@teddyli18000](https://github.com/teddyli18000)）；
-- **修复输出上限探针默认端口**（[PR #205](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/205)，感谢 [@Cekxri](https://github.com/Cekxri)）：改回 8788；
-- **测试基建与测试质量**（[PR #195](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/195)、[#196](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/196)、[#197](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/197)、[#198](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/198)、[#200](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/200)、[#202](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/202)、[#208](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/208)、[#209](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/209)、[#213](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/213)、[#214](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/214)、[#216](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/216)、[#218](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/218)、[#220](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/220)、[#225](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/225)、[#227](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/227)，感谢 [@teddyli18000](https://github.com/teddyli18000)）：套件弄脏检出时 CI 直接失败、隔离数据目录与进程生命周期统一抽取、页面源码走同一个 helper、把脆弱的文案与列数断言换成行为断言；
+- **正體中文（台灣）介面**（PR #204，感谢 [@Cekxri](https://github.com/Cekxri)）：看板語言從「简体中文 ⇄ English」擴充為三態循環「简 → 繁 → English」。正體中文以 OpenCC 台灣用語轉換（軟體、網路、記憶體、預設、登入、帳號…），切回簡中時還原原文。語言偏好採三層優先序：URL `?lang=` > 瀏覽器 `localStorage` 覆蓋 > 實例預設值；网关设置里可保存實例預設語言，右上角按钮只覆蓋当前浏览器。新增 `tests/_test_i18n_traditional.js`（39 项）与 `tests/_test_ui_language.py`（13 项）；
+- **智能体配置页**（PR #219，感谢 [@2xz7vmvpv4-art](https://github.com/2xz7vmvpv4-art)）：探测本机已装的 Claude Code / Codex CLI / OpenCode / DSH / Crush，一键把它们的配置指向本网关（改前自动备份、可字节级还原、外部改动可感知），只碰本机配置文件，不参与请求路径；
+- **账号签到与每日活跃历史**（PR #206，感谢 [@teddyli18000](https://github.com/teddyli18000)）：签到与活跃打卡结果落库，新增 `GET /activity/history` 读接口；
+- **新版本检查**（PR #207，感谢 [@teddyli18000](https://github.com/teddyli18000)）：面板可发现上游新版本，默认关闭，开启后每天最多查一次 GitHub；
+- **OAuth 授权链接一键复制**（PR #222，感谢 [@AstrosQ](https://github.com/AstrosQ)）：添加账号弹窗里的官方授权链接可直接复制；
+- **用量聚合全面提速**（PR #223、PR #189，感谢 贡献者）：折叠循环重构（一行只读一次字段、不再每行造默认字典）、聚合扫描不再构造悬停明细、总开关整扫只问一次；整表重建改为增量——只折日志尾部新增的行，并把聚合状态连同位置写进数据目录，重启后从 checkpoint 续读，不再冷扫全量日志；
+- **面板静态页 ETag + 304**（PR #224，感谢 贡献者）：首页从 `no-store` 改成 `no-cache` + `ETag`（文件 mtime/size 与注入语言一起算进校验符），命中条件请求回 304，不再每次重下 400KB；
+- **修复 cn 区 429 中文重置时间被当成账号级冷却**（PR #221，感谢 [@LeoK77S](https://github.com/LeoK77S)）：`reset at …` 之外补上「将在 … 重置」文案，解析不出 reset 时间的 429 不再退化成整账号 2 小时冷却；
+- **账号被熔断 / 降权时，看板与报错都会说清楚是谁、卡在哪一条**（PR #228，感谢 [@shuishuipingan](https://github.com/shuishuipingan)）：账号卡片新增「熔断 Xm」「降权 Xm」徽章（熔断优先于冷却展示），「当前禁用总览」把熔断与降权各列一行；新增 `Account.unavailable_reason()`，把「哪个账号、卡在哪一条」拼到那条 503 后面；上游连接抖动的日志行补上账号 UID。新增 `tests/_test_pool_diagnostics.py`（13 项）与 `tests/_test_account_penalty_badges.js`（18 项）；
+- **修复国内版成长任务全部接取失败与猫猫旅行 400**（PR #217，感谢 [@ayeaaaa](https://github.com/ayeaaaa)）：满足 `first_buddy` 前置链；
+- **修复 web 工具可被重定向到私网**（PR #212，感谢 [@AstrosQ](https://github.com/AstrosQ)）：跳转目标同样过 URL 白名单，环回 / 私网 / 链路本地地址直接拒绝；
+- **修复 `/pricing` 未要求面板会话**（PR #210，感谢 [@teddyli18000](https://github.com/teddyli18000)）：管理面接口的鉴权边界与其它管理路由对齐；
+- **修复「当前禁用」汇总跨区域串台**（PR #215，感谢 [@teddyli18000](https://github.com/teddyli18000)）；
+- **修复输出上限探针默认端口**（PR #205，感谢 [@Cekxri](https://github.com/Cekxri)）：改回 8788；
+- **测试基建与测试质量**（PR #195、#196、#197、#198、#200、#202、#208、#209、#213、#214、#216、#218、#220、#225、#227，感谢 [@teddyli18000](https://github.com/teddyli18000)）：套件弄脏检出时 CI 直接失败、隔离数据目录与进程生命周期统一抽取、页面源码走同一个 helper、把脆弱的文案与列数断言换成行为断言；
 - **文档**：README 的版本历史拆到本文件，README 只留 Unreleased 段与入口（issue #193）。
 
 ## v1.6.17
 
 重磅生态兼容与架构演进版本：正式支持 Claude Code、修复 API Key 误覆盖、引入临期积分优先分派机制，并实现测试基础设施多进程并行加速：
 
-- **全面兼容 Claude Code 接入**（[PR #180](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/180)，感谢 [@LeoK77S](https://github.com/LeoK77S)，issue #171）：自动将 `messages` 内部的 `system` 角色提取并与顶层 system 合并，彻底解决 Claude Code 调用 `/v1/messages` 报 400 失败的问题；
-- **修复 API Key 连续添加时误覆盖老 Key**（[PR #178](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/178)，感谢 [@LeoK77S](https://github.com/LeoK77S)，issue #175）：前端与服务端采用 upsert 语义同步，彻底杜绝连续添加 Key 导致老 Key 与出口绑定被意外软删除的问题；
-- **智能调度：平滑加权优先分派临期积分账号**（[PR #174](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/174)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：自动识别 7 天内即将过期的账号积分包，采用平滑加权轮询优先消耗快过期的账号额度，杜绝积分浪费；
-- **大幅提升用量统计与时序端点性能**（[PR #185](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/185)，感谢 [@aodianjun](https://github.com/aodianjun)）：内存缓存消除重复 stat，解决万级日志时面板与时序图加载慢的痛点；
-- **修复上游 live 目录只声明默认思考时丢掉可选档位**（[PR #177](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/177)，感谢 [@LeoK77S](https://github.com/LeoK77S)，issue #170）；
-- **账号工具栏新增「一键刷新全部凭证」**（[PR #179](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/179)，感谢 [@LeoK77S](https://github.com/LeoK77S)，issue #167）；
-- **数据指标看板「积分扣减历史」表头吸顶与账号昵称显示**（[PR #186](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/186)，感谢 [@LeoK77S](https://github.com/LeoK77S)）；
-- **测试基础设施全面升级**（[PR #181](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/181) ~ [PR #184](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/184)，感谢 [@teddyli18000](https://github.com/teddyli18000)，issue #151）：统一抽取严格标准的 `tests/_dom_stub.js`，支持 `--jobs 4` 多进程安全并发跑测试，测试耗时从 2 分钟缩短至 27 秒；
+- **全面兼容 Claude Code 接入**（PR #180，感谢 [@LeoK77S](https://github.com/LeoK77S)，issue #171）：自动将 `messages` 内部的 `system` 角色提取并与顶层 system 合并，彻底解决 Claude Code 调用 `/v1/messages` 报 400 失败的问题；
+- **修复 API Key 连续添加时误覆盖老 Key**（PR #178，感谢 [@LeoK77S](https://github.com/LeoK77S)，issue #175）：前端与服务端采用 upsert 语义同步，彻底杜绝连续添加 Key 导致老 Key 与出口绑定被意外软删除的问题；
+- **智能调度：平滑加权优先分派临期积分账号**（PR #174，感谢 [@LeoK77S](https://github.com/LeoK77S)）：自动识别 7 天内即将过期的账号积分包，采用平滑加权轮询优先消耗快过期的账号额度，杜绝积分浪费；
+- **大幅提升用量统计与时序端点性能**（PR #185，感谢 贡献者）：内存缓存消除重复 stat，解决万级日志时面板与时序图加载慢的痛点；
+- **修复上游 live 目录只声明默认思考时丢掉可选档位**（PR #177，感谢 [@LeoK77S](https://github.com/LeoK77S)，issue #170）；
+- **账号工具栏新增「一键刷新全部凭证」**（PR #179，感谢 [@LeoK77S](https://github.com/LeoK77S)，issue #167）；
+- **数据指标看板「积分扣减历史」表头吸顶与账号昵称显示**（PR #186，感谢 [@LeoK77S](https://github.com/LeoK77S)）；
+- **测试基础设施全面升级**（PR #181 ~ PR #184，感谢 [@teddyli18000](https://github.com/teddyli18000)，issue #151）：统一抽取严格标准的 `tests/_dom_stub.js`，支持 `--jobs 4` 多进程安全并发跑测试，测试耗时从 2 分钟缩短至 27 秒；
 - **看板 UI 全面优化**：彻底清理侧栏网格空隙恢复原生全宽布局，顶部卡片精简并突出账号可用对比。
 
 
@@ -950,17 +949,17 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
 
 重大稳定性与观测治理版本：涵盖账号熔断降权、工具调用防拆分修复、时序图表、全页面导航及多项深度优化：
 
-- **上游工具调用配对修复**（[PR #153](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/153)，感谢 [@Cekxri](https://github.com/Cekxri)）：自动合并被部分客户端拆散的连续 assistant tool_calls 批次并丢弃截断参数，根治 DeepSeek 报 400 失败；
-- **账号级软限流指数退避、熔断与降权治理**（[PR #163](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/163)，感谢 [@Cekxri](https://github.com/Cekxri)）：账号连续失败时自动指数退避，连续硬错误熔断，有效保护账号不被频繁失败打挂；
-- **402 余额不足账号精准冷却至次日 04:00**（[PR #157](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/157)，感谢 [@Cekxri](https://github.com/Cekxri)）：余额用尽账号避免频繁重试，支持余额恢复后实时提前解冻；
-- **面板新增 Token 时序图与积分扣减历史**（[PR #161](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/161)，感谢 [@Cekxri](https://github.com/Cekxri)）：新增 `/usage/timeseries` 时序聚合接口与看板可视化走势图；
-- **侧栏区块导航推广至所有主页面**（[PR #169](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/169)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：通用化侧边栏组件，网关运维与数据指标页均支持左侧吸顶导航与滚动高亮；
-- **系统提示词模式注入与 403 重试**（[PR #160](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/160)，感谢 [@Cekxri](https://github.com/Cekxri)）：支持 passthrough/custom/append 三种系统提示词模式；
-- **缓存命中别名归一化**（[PR #164](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/164)，感谢 [@Cekxri](https://github.com/Cekxri)）：消除别名遮蔽，客户端始终读取统一的真实缓存命中数；
-- **错误信封新增 gateway_hint 归因解释**（[PR #154](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/154)，感谢 [@Cekxri](https://github.com/Cekxri)）；
-- **面板一键同步账号昵称**（[PR #158](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/158)，感谢 [@Cekxri](https://github.com/Cekxri)）；
-- **会话亲和历史长度上限与号池弹性并发**（[PR #152](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/152)，感谢 [@ddddd-ren](https://github.com/ddddd-ren)）；
-- **四级模型上下文/输出查找链与输出上限探针**（[PR #165](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/165)、[PR #166](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/166)，感谢 [@Cekxri](https://github.com/Cekxri)）；
+- **上游工具调用配对修复**（PR #153，感谢 [@Cekxri](https://github.com/Cekxri)）：自动合并被部分客户端拆散的连续 assistant tool_calls 批次并丢弃截断参数，根治 DeepSeek 报 400 失败；
+- **账号级软限流指数退避、熔断与降权治理**（PR #163，感谢 [@Cekxri](https://github.com/Cekxri)）：账号连续失败时自动指数退避，连续硬错误熔断，有效保护账号不被频繁失败打挂；
+- **402 余额不足账号精准冷却至次日 04:00**（PR #157，感谢 [@Cekxri](https://github.com/Cekxri)）：余额用尽账号避免频繁重试，支持余额恢复后实时提前解冻；
+- **面板新增 Token 时序图与积分扣减历史**（PR #161，感谢 [@Cekxri](https://github.com/Cekxri)）：新增 `/usage/timeseries` 时序聚合接口与看板可视化走势图；
+- **侧栏区块导航推广至所有主页面**（PR #169，感谢 [@LeoK77S](https://github.com/LeoK77S)）：通用化侧边栏组件，网关运维与数据指标页均支持左侧吸顶导航与滚动高亮；
+- **系统提示词模式注入与 403 重试**（PR #160，感谢 [@Cekxri](https://github.com/Cekxri)）：支持 passthrough/custom/append 三种系统提示词模式；
+- **缓存命中别名归一化**（PR #164，感谢 [@Cekxri](https://github.com/Cekxri)）：消除别名遮蔽，客户端始终读取统一的真实缓存命中数；
+- **错误信封新增 gateway_hint 归因解释**（PR #154，感谢 [@Cekxri](https://github.com/Cekxri)）；
+- **面板一键同步账号昵称**（PR #158，感谢 [@Cekxri](https://github.com/Cekxri)）；
+- **会话亲和历史长度上限与号池弹性并发**（PR #152，感谢 [@ddddd-ren](https://github.com/ddddd-ren)）；
+- **四级模型上下文/输出查找链与输出上限探针**（PR #165、PR #166，感谢 [@Cekxri](https://github.com/Cekxri)）；
 - **看板 UI 深度打磨**：最近请求表格表头与数据全列居中对齐、模型与推理强度拆分为独立列、KPI 卡片双币种优雅对齐。
 
 
@@ -1003,42 +1002,42 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
 
 里程碑版本：正式支持原生 Anthropic Messages 协议、完善企业版积分查询，以及多项重要修复与移动端体验优化：
 
-- **原生 Anthropic Messages 协议支持 (`/v1/messages`)**（[PR #147](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/147)，感谢 [@Cekxri](https://github.com/Cekxri)）：原生提供 `POST /v1/messages`（流式 / 非流式）与 `POST /v1/messages/count_tokens`，鉴权支持 `x-api-key` 与 `Authorization: Bearer`，支持完整的 Anthropic 原生 SSE 事件序列与双向工具调用映射，现可无缝接入 Claude Code、Cursor 等全套 Anthropic 客户端生态；
-- **修复设置页加载异常**（[PR #141](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/141)，issue #138）：修复 `loadSettings()` 遗漏 `pricingOn` 变量引发 ReferenceError 导致 API Key 列表与底部设置项无法加载的问题；
-- **企业版账号积分显示与护栏修复**（[PR #149](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/149)，感谢 [@johnsken-jerry](https://github.com/johnsken-jerry)）：适配企业空间计费接口，彻底解决企业账号积分查回为 0/0 以及误触保留积分拦截的问题；
-- **上游 SSE 超时保护与流式容错**（[PR #148](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/148)，感谢 [@Cekxri](https://github.com/Cekxri)）：增加上游 header/idle 读超时配置，防止流式挂起与死锁；
+- **原生 Anthropic Messages 协议支持 (`/v1/messages`)**（PR #147，感谢 [@Cekxri](https://github.com/Cekxri)）：原生提供 `POST /v1/messages`（流式 / 非流式）与 `POST /v1/messages/count_tokens`，鉴权支持 `x-api-key` 与 `Authorization: Bearer`，支持完整的 Anthropic 原生 SSE 事件序列与双向工具调用映射，现可无缝接入 Claude Code、Cursor 等全套 Anthropic 客户端生态；
+- **修复设置页加载异常**（PR #141，issue #138）：修复 `loadSettings()` 遗漏 `pricingOn` 变量引发 ReferenceError 导致 API Key 列表与底部设置项无法加载的问题；
+- **企业版账号积分显示与护栏修复**（PR #149，感谢 [@johnsken-jerry](https://github.com/johnsken-jerry)）：适配企业空间计费接口，彻底解决企业账号积分查回为 0/0 以及误触保留积分拦截的问题；
+- **上游 SSE 超时保护与流式容错**（PR #148，感谢 [@Cekxri](https://github.com/Cekxri)）：增加上游 header/idle 读超时配置，防止流式挂起与死锁；
 - **移动端中英文切换优化**（issue #150）：中英双胶囊按钮重构为紧凑单按钮一键切换（中 ⇄ EN），与主题图标按钮完全对齐，彻底解决小屏下顶部 UI 挤压变形；
-- **修复多模态孤立函数输出报错**（[PR #145](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/145)，感谢 [@yorushikasama](https://github.com/yorushikasama)）：修复 Codex 等客户端在 `/v1/responses` 传递带图片的结构化输出时的 AttributeError 崩溃；
-- **防止陈旧 429 报错跨重启复活**（[PR #144](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/144)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：重启时自动清理过期的 `cooldownUntil`，消除历史冷却误报；
-- **模型用量占比基准校准**（[PR #140](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/140)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：表格百分比分母改为全体模型总 Token，避免第一名失真显示 100%；
-- **价估算胶囊开关体验优化**（[PR #142](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/142)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：开关改为即点即存交互并补齐英文翻译词条；
-- **测试环境 DOM 桩补全**（[PR #139](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/139)）。
+- **修复多模态孤立函数输出报错**（PR #145，感谢 [@yorushikasama](https://github.com/yorushikasama)）：修复 Codex 等客户端在 `/v1/responses` 传递带图片的结构化输出时的 AttributeError 崩溃；
+- **防止陈旧 429 报错跨重启复活**（PR #144，感谢 [@LeoK77S](https://github.com/LeoK77S)）：重启时自动清理过期的 `cooldownUntil`，消除历史冷却误报；
+- **模型用量占比基准校准**（PR #140，感谢 [@LeoK77S](https://github.com/LeoK77S)）：表格百分比分母改为全体模型总 Token，避免第一名失真显示 100%；
+- **价估算胶囊开关体验优化**（PR #142，感谢 [@LeoK77S](https://github.com/LeoK77S)）：开关改为即点即存交互并补齐英文翻译词条；
+- **测试环境 DOM 桩补全**（PR #139）。
 
 
 ## v1.6.14
 
 重磅功能与体验升级版本，涵盖限额护栏统一矩阵、看板双语切换、设置项侧栏直达、估算开关以及多处界面优化：
 
-- **限额护栏统一配置表与国际/国内版独立阈值**（[PR #130](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/130)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：将「保留积分」、「每日 Token 限额」、「每日积分限额」、「按模型每日 Token 限额」合并为统一的矩阵配置表；支持针对国际版与国内版分别指定不同的限额阈值（留空自动继承全局，升级自动兼容无损迁移旧配置）；
-- **看板新增 CN/EN 中英双语切换与完整翻译**（[PR #134](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/134)，感谢 [@many1337](https://github.com/many1337)）：看板右上角支持一键切换简体中文与 English，内置全量前端英文化翻译字典并持久化记忆；
-- **设置页动态左侧锚点导航栏**（[PR #129](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/129)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：依据页面区块动态渲染左侧吸顶/浮动侧边栏，支持滚动高亮与点击直达，大幅改善多设置项下的查找体验；
-- **账号错误悬停查看完整响应与当前禁用总览**（[PR #132](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/132)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：账号卡片支持悬停查看上游完整报错（429 恢复时刻一眼可见）；新增「当前禁用账号与模型」总览表，集中感知限流与停用状态；
-- **增加 OpenRouter 价估算总开关**（[PR #133](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/133)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：为估价模块补齐总开关（默认开启），关闭后彻底停用后台抓取与逐行折算开销，提升大日志量下的处理性能；
-- **清理设置页合并冲突残留标记**（[PR #131](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/131)，issue #137）。
+- **限额护栏统一配置表与国际/国内版独立阈值**（PR #130，感谢 [@LeoK77S](https://github.com/LeoK77S)）：将「保留积分」、「每日 Token 限额」、「每日积分限额」、「按模型每日 Token 限额」合并为统一的矩阵配置表；支持针对国际版与国内版分别指定不同的限额阈值（留空自动继承全局，升级自动兼容无损迁移旧配置）；
+- **看板新增 CN/EN 中英双语切换与完整翻译**（PR #134，感谢 [@many1337](https://github.com/many1337)）：看板右上角支持一键切换简体中文与 English，内置全量前端英文化翻译字典并持久化记忆；
+- **设置页动态左侧锚点导航栏**（PR #129，感谢 [@LeoK77S](https://github.com/LeoK77S)）：依据页面区块动态渲染左侧吸顶/浮动侧边栏，支持滚动高亮与点击直达，大幅改善多设置项下的查找体验；
+- **账号错误悬停查看完整响应与当前禁用总览**（PR #132，感谢 [@LeoK77S](https://github.com/LeoK77S)）：账号卡片支持悬停查看上游完整报错（429 恢复时刻一眼可见）；新增「当前禁用账号与模型」总览表，集中感知限流与停用状态；
+- **增加 OpenRouter 价估算总开关**（PR #133，感谢 [@LeoK77S](https://github.com/LeoK77S)）：为估价模块补齐总开关（默认开启），关闭后彻底停用后台抓取与逐行折算开销，提升大日志量下的处理性能；
+- **清理设置页合并冲突残留标记**（PR #131，issue #137）。
 - **原生 Anthropic Messages 协议（2026-10-07）**：`/v1/messages` 与 `/v1/messages/count_tokens` 全原生实现（流式事件序列、`x-api-key` 鉴权、Anthropic 错误信封、内容块与工具双向映射），Claude Code / Anthropic SDK 可直连；服务端工具、thinking 回放与 `top_k` / `cache_control` 的取舍见「四、客户端配置与接入」。
 
 
 ## v1.6.13
 
-- **修复看板右上角颜色主题菜单按钮无法打开**（[PR #127](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/127)，感谢 [@LeoK77S](https://github.com/LeoK77S)）：修正 IIFE 作用域中 `toggleThemeMenu` 与 `selectTheme` 的全局导出时机，修复点击按钮报 `ReferenceError` 导致下拉菜单无法弹出的问题，现可正常手动选择「浅色 / 深色 / 跟随系统」；新增 `tests/_test_dashboard_theme.js` DOM 级可达性与交互回归测试；
+- **修复看板右上角颜色主题菜单按钮无法打开**（PR #127，感谢 [@LeoK77S](https://github.com/LeoK77S)）：修正 IIFE 作用域中 `toggleThemeMenu` 与 `selectTheme` 的全局导出时机，修复点击按钮报 `ReferenceError` 导致下拉菜单无法弹出的问题，现可正常手动选择「浅色 / 深色 / 跟随系统」；新增 `tests/_test_dashboard_theme.js` DOM 级可达性与交互回归测试；
 - **Docker 一键安装脚本补充国内网络加速与权限说明**（issue #126）：README 补充国内网络环境下通过 GitHub 代理加速拉取命令与 NAS 非 root 账户下的 `sudo bash` 说明。
 
 ## v1.6.12
 
 - **Docker 部署与更新生态全面升级**（PR #125）：
-  - **一键部署与更新脚本 (`quick-deploy.sh`)**：终端仅需执行一行命令 `curl -fsSL https://raw.githubusercontent.com/ardeyouxipianyi/workbuddy2api-hub/main/quick-deploy.sh | bash`。首次运行自动检测环境并拉取启动；后续再次执行同一命令即可完成自动平滑升级，账号配置与历史用量绝不丢失；
+  - **一键部署与更新脚本 (`quick-deploy.sh`)**：终端仅需执行一行命令 `curl -fsSL https://raw.githubusercontent.com/xiongmaoyan12/workbuddy2api-hub/main/quick-deploy.sh | bash`。首次运行自动检测环境并拉取启动；后续再次执行同一命令即可完成自动平滑升级，账号配置与历史用量绝不丢失；
   - **NAS / 面板单文件 Compose 模板（免源码克隆）**：官方 `docker-compose.yml` 剔除 `build: .` 依赖，飞牛 fnOS、群晖、1Panel 等用户无需 `git clone`，直接复制粘贴 YAML 即可建站并支持面板一键更新；开发者本地构建单独拆分为 `docker-compose.build.yml`；
-  - **支持双镜像仓库推送（GHCR + Docker Hub）**：工作流新增对 Docker Hub（`ardeyouxipianyi/workbuddy2api-hub`）的自动同步推送，消除前缀缺省报错困扰，兼顾国内 Docker 镜像加速器拉取；
+  - **支持双镜像仓库推送（GHCR + Docker Hub）**：工作流新增对 Docker Hub 的自动同步推送，消除前缀缺省报错困扰，兼顾国内 Docker 镜像加速器拉取；
   - **Watchtower 全自动静默更新**：提供开箱即用的 Watchtower 配置与命令，支持后台无感自动升级。
 
 
@@ -1096,7 +1095,7 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
   - 打卡结果里带上会话状态与输出段数（如「网页通道 completed：12 段输出，15420 ms」），跑没跑成一眼可见，不用等第二天看积分；失败时错误里带会话 id。
   - 一轮最多等 120 秒（`WB_WEB_TURN_TIMEOUT` 可调）；实测一条「Hi」18.6 秒跑完、12 段输出。
   - 顺带更正 v1.6.4 的一条判断：`GET /v2/activity/banner` 返回的 `{"code":12302,"msg":"activity is offline"}` 只是 banner 模块自己的状态，不能当作「活动停发」的证据。
-- **本地网络工具（`web_search` / `web_fetch`）改成默认关闭的看板开关**（[PR #87](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/87)，感谢 [@Cekxri](https://github.com/Cekxri)）：默认「直通」——工具声明原样透传，客户端自己声明的搜索工具照常拿到调用（v1.5.3 之后的既有行为，升级不受影响）；要在看板「设置 → 本地网络工具」打开，网关才会把声明换成自己的同名函数、在本地执行并喂回模型。关闭时连同名调用的拦截也一并关掉，客户端自己的 `web_search` 不会被吞。
+- **本地网络工具（`web_search` / `web_fetch`）改成默认关闭的看板开关**（PR #87，感谢 [@Cekxri](https://github.com/Cekxri)）：默认「直通」——工具声明原样透传，客户端自己声明的搜索工具照常拿到调用（v1.5.3 之后的既有行为，升级不受影响）；要在看板「设置 → 本地网络工具」打开，网关才会把声明换成自己的同名函数、在本地执行并喂回模型。关闭时连同名调用的拦截也一并关掉，客户端自己的 `web_search` 不会被吞。
 - 新增 `tests/_test_web_agent.py`（6 项，钉住驱动顺序与结果上报）；`tests/_test_daily_chat.py` 扩到 10 项、`tests/_test_local_web_tools.py` 扩到 68 项；整套 29 个测试文件全绿。
 
 ## v1.6.8
@@ -1113,11 +1112,11 @@ Windows 便携包补一个可选的前台窗口启动入口：默认仍是静默
 ## v1.6.6
 ## v1.6.7
 
-- **新增：按 API Key 限制可用模型**（issue #73 由 [PR #84](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/84) 实现，感谢 [@Cekxri](https://github.com/Cekxri)）：每个 Key 可以填一个模型白名单（如 `deepseek*`、`gpt-6-astra`，支持 `*` 通配、多个用逗号分隔），不在名单里的模型请求在网关本地直接返回可读的 400——不送上游、不消耗额度。留空 = 不限制，旧 `settings.json` 读回来一律不限制，升级无需迁移。主要用来挡客户端自己发的背景请求（标题生成、记忆整理、自动复核这类不经过模型选择器、直接按目录模型 ID 发出的调用）。面板 Key 编辑卡新增「模型限制」一栏，设了限制的 Key 会显示徽章。
+- **新增：按 API Key 限制可用模型**（issue #73 由 PR #84 实现，感谢 [@Cekxri](https://github.com/Cekxri)）：每个 Key 可以填一个模型白名单（如 `deepseek*`、`gpt-6-astra`，支持 `*` 通配、多个用逗号分隔），不在名单里的模型请求在网关本地直接返回可读的 400——不送上游、不消耗额度。留空 = 不限制，旧 `settings.json` 读回来一律不限制，升级无需迁移。主要用来挡客户端自己发的背景请求（标题生成、记忆整理、自动复核这类不经过模型选择器、直接按目录模型 ID 发出的调用）。面板 Key 编辑卡新增「模型限制」一栏，设了限制的 Key 会显示徽章。
   - 匹配用 `fnmatch`、大小写不敏感；`deepseek*` 同时覆盖 `deepseek-v4.1-flash` 这种裸 ID 和 `deepseek/deepseek-v4.1-flash` 这种带前缀的形态；精确名字不会连带命中后缀（`gpt-6-astra` 不含 `gpt-6-astra-high`，要连带就写 `gpt-6-astra*`）。
   - `/settings/save` 在提交的行省略该字段时保留已存的值，旧版缓存面板不会把限制洗掉；`/v1/chat/completions` 与 `/v1/responses` 两条路径都会拦。
-- **修复 `BLOCK_BACKGROUND_REQUESTS` 误拦使用者的「压缩上下文」**（[PR #86](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/86)，感谢 [@Cekxri](https://github.com/Cekxri)）：该开关的关键字表里有 `compaction`，而使用者按「压缩上下文」时发出的请求 `request_kind` 同样是 `compaction`，于是开关一打开，按钮收到的是拒绝报文而不是摘要。现在按「这次压缩是谁发起的」区分：客户端自己发起的压缩带 `thread_source=memory_consolidation`（继续拦），使用者在自己线程上按的压缩放行；`auto_review` 这类即使跑在用户线程上也仍然拦。新增 `tests/_test_background_requests.py` 钉住区分规则。
-- **新增 Docker 镜像发布工作流**（[PR #83](https://github.com/ardeyouxipianyi/workbuddy2api-hub/pull/83)，感谢 [@xihan123](https://github.com/xihan123)）：Release 发布后自动构建并推送 `linux/amd64` + `linux/arm64` 双架构镜像到 GHCR（`ghcr.io/ardeyouxipianyi/workbuddy2api-hub`，正式版同步打 `latest`），README 补了从 GHCR 拉取运行的说明（GHCR 新包默认私有，要免登录拉取需在 Packages 设置里改为 Public）。
+- **修复 `BLOCK_BACKGROUND_REQUESTS` 误拦使用者的「压缩上下文」**（PR #86，感谢 [@Cekxri](https://github.com/Cekxri)）：该开关的关键字表里有 `compaction`，而使用者按「压缩上下文」时发出的请求 `request_kind` 同样是 `compaction`，于是开关一打开，按钮收到的是拒绝报文而不是摘要。现在按「这次压缩是谁发起的」区分：客户端自己发起的压缩带 `thread_source=memory_consolidation`（继续拦），使用者在自己线程上按的压缩放行；`auto_review` 这类即使跑在用户线程上也仍然拦。新增 `tests/_test_background_requests.py` 钉住区分规则。
+- **新增 Docker 镜像发布工作流**（PR #83，感谢 [@xihan123](https://github.com/xihan123)）：Release 发布后自动构建并推送 `linux/amd64` + `linux/arm64` 双架构镜像到 GHCR（`ghcr.io/xiongmaoyan12/workbuddy2api-hub`，正式版同步打 `latest`），README 补了从 GHCR 拉取运行的说明（GHCR 新包默认私有，要免登录拉取需在 Packages 设置里改为 Public）。
 
 
 - **新增「每日 Token 限额」：按账号当天用量提前停用、自动切号**（issue #82，感谢 [@RiggTIan](https://github.com/RiggTIan)、[@lkxlzx](https://github.com/lkxlzx)）：上游的免费额度是按 token 计窗口的（如 `deepseek-v4.1-flash` 约 2 亿 / 12 小时），打满后该账号当天只能等窗口重置——报告里「把用满的号停用后，另一个号也请求失败」，实际是上游把第二个号的大请求也判了限额（`code 6004`），而 1 条消息的小请求仍能通过，所以账号行「测试」显示正常、大请求却 429。现在看板「设置 → 每日 Token 限额」填一个数即可：账号当日消耗的 token 达到该值后暂停接单、请求自动切到其他账号，本地时间 0 点后自动恢复；**填 0 表示不限**（默认值）。

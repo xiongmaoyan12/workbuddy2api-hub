@@ -75,7 +75,7 @@ if [ -e "$ENV_FILE" ]; then
     echo "Existing updater repository preserved: $ENV_FILE."
 else
     env_tmp=$(mktemp /etc/workbuddy2api-hub-updater.env.XXXXXX)
-    printf '%s\n' 'WB_UPDATE_REPO=niyouqianma/workbuddy2api-hub' > "$env_tmp"
+    printf '%s\n' 'WB_UPDATE_REPO=xiongmaoyan12/workbuddy2api-hub' > "$env_tmp"
     chown root:root "$env_tmp"
     chmod 0600 "$env_tmp"
     mv -f "$env_tmp" "$ENV_FILE"
