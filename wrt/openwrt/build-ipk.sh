@@ -159,6 +159,7 @@ fi
 [ -f "$APP_SRC/wb_proxy.py" ] || {
 	echo "错误: $APP_SRC 里没有 wb_proxy.py（--app-src 应指向含 wb_*.py 的仓库根）" >&2; exit 1; }
 [ -f "$APP_SRC/dashboard.html" ] || { echo "错误: $APP_SRC 里没有 dashboard.html" >&2; exit 1; }
+[ -f "$APP_SRC/hub.html" ] || { echo "错误: $APP_SRC 里没有 hub.html" >&2; exit 1; }
 DETECTED_VER="$(sed -n 's/.*server_version = "wb-proxy\/\([0-9.]*\)".*/\1/p' "$APP_SRC/wb_proxy.py" | head -n1)"
 MAKE_VER="$(mk_var "$REPO/openwrt/workbuddy2api/Makefile" PKG_VERSION)"
 [ -n "$DETECTED_VER" ] || {
@@ -196,6 +197,7 @@ for _f in "$APP_SRC"/wb_*.py; do
 	install_file "$_f" "$DATA" "usr/lib/workbuddy2api/$(basename "$_f")" 0644
 done
 install_file "$APP_SRC/dashboard.html" "$DATA" usr/lib/workbuddy2api/dashboard.html 0644
+install_file "$APP_SRC/hub.html" "$DATA" usr/lib/workbuddy2api/hub.html 0644
 
 mkdir -p "$CTRL"
 write_control "$PKG/Makefile" workbuddy2api net feeds/base/workbuddy2api "" "$CTRL/control"

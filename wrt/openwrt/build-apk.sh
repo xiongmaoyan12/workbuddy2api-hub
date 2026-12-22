@@ -44,6 +44,7 @@ fi
 [ -f "$APP_SRC/wb_proxy.py" ] || {
 	echo "错误: $APP_SRC 里没有 wb_proxy.py（应用源码目录应指向含 wb_*.py 的仓库根）" >&2; exit 1; }
 [ -f "$APP_SRC/dashboard.html" ] || { echo "错误: $APP_SRC 里没有 dashboard.html" >&2; exit 1; }
+[ -f "$APP_SRC/hub.html" ] || { echo "错误: $APP_SRC 里没有 hub.html" >&2; exit 1; }
 
 DETECTED_VER="$(sed -n 's/.*server_version = "wb-proxy\/\([0-9.]*\)".*/\1/p' "$APP_SRC/wb_proxy.py" | head -n1)"
 MAKE_VER="$(mk_var "$REPO/openwrt/workbuddy2api/Makefile" PKG_VERSION)"
@@ -58,7 +59,7 @@ echo "    源码版本: ${DETECTED_VER:-未知}    Makefile: $MAKE_VER-r${PKG_RE
 
 # ---- 2. 同步进包目录 --------------------------------------------------------
 
-echo "==> 2/5 同步应用源码进包目录（只带 wb_*.py + dashboard.html）"
+echo "==> 2/5 同步应用源码进包目录（只带 wb_*.py + dashboard.html + hub.html）"
 DST="$REPO/openwrt/workbuddy2api/files/usr/lib/workbuddy2api"
 rm -rf "$DST"
 mkdir -p "$DST"
@@ -66,6 +67,7 @@ for f in "$APP_SRC"/wb_*.py; do
 	cp "$f" "$DST/"
 done
 cp "$APP_SRC/dashboard.html" "$DST/"
+cp "$APP_SRC/hub.html" "$DST/"
 ls "$DST" | wc -l | xargs echo "    文件数:"
 
 # ---- 3. 拷进 SDK ------------------------------------------------------------
